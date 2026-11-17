@@ -1,0 +1,124 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SwiftPay{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'css/swiftpay.css' %}">
+</head>
+<body>
+
+{% block layout %}
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"></path></svg>
+      </div>
+      <strong>SwiftPay</strong>
+    </div>
+
+    <nav class="nav" aria-label="Main">
+      <span class="nav-group">MENU</span>
+      <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+        Dashboard
+      </a>
+      <a href="{% url 'checkout' %}" class="{% if request.resolver_match.url_name == 'checkout' %}active{% endif %}">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 8h8M8 12h8M8 16h4"></path></svg>
+        Checkout
+      </a>
+      <a href="{% url 'product_list' %}" class="{% if 'product_' in request.resolver_match.url_name %}active{% endif %}">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="1"></rect><path d="M3 7l3-4h12l3 4"></path></svg>
+        Products
+      </a>
+      <a href="{% url 'inventory' %}" class="{% if request.resolver_match.url_name == 'inventory' %}active{% endif %}">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+        Inventory
+      </a>
+
+      <span class="nav-group">FINANCIAL</span>
+      <a href="#">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg>
+        Transactions
+      </a>
+      <a href="#">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path></svg>
+        Receipts
+      </a>
+      <a href="#">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h8"></path></svg>
+        Voids and Refunds
+      </a>
+
+      <span class="nav-group">TOOLS</span>
+      <a href="#">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.5 3-6 6-6s6 2.5 6 6"></path></svg>
+        Users and Roles
+      </a>
+      <a href="#">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"></rect><path d="M9 11h6M9 15h4"></path></svg>
+        Audit Log
+      </a>
+      <a href="#">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path></svg>
+        Settings
+      </a>
+    </nav>
+
+    <div class="offline">
+      <div class="offline-icon">
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a10 10 0 0 1 14 0M8 15a6 6 0 0 1 8 0M12 19h.01"></path></svg>
+      </div>
+      <strong>Offline Mode</strong>
+      <p>Sales are saved on this terminal and sync when the connection returns.</p>
+      <span class="status">Online · 0 sales queued</span>
+      <button type="button">Sync Now</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1>{% block page_title %}SwiftPay{% endblock %}</h1>
+        <span class="subtitle">{% block page_subtitle %}{% now "l, F jS Y" %}{% endblock %}</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" aria-label="Search">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        </button>
+        <button type="button" class="icon-btn" aria-label="Alerts">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"></path></svg>
+        </button>
+        {% if user.is_authenticated %}
+        <div class="user-chip">
+            <div class="avatar">{{ user.username|first|upper }}</div>
+            <div class="user-text">
+                <strong>{{ user.get_full_name|default:user.username }}</strong>
+                <span>{{ user.get_role_display }}</span>
+            </div>
+        </div>
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out">
+                <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg>
+            </button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+
+    {% block content %}{% endblock %}
+  </main>
+
+</div>
+{% endblock %}
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

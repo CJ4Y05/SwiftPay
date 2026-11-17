@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in · SwiftPay{% endblock %}
+
+{% block layout %}
+<div class="login">
+  <div class="login-brand">
+    <strong>SwiftPay</strong>
+    <span class="tagline">Fast checkout, live sales monitoring, and secure records for your store.</span>
+    <span class="features">Works offline · Role-based access · Tamper-evident receipts</span>
+  </div>
+
+  <div class="login-panel">
+    <form class="card login-card" method="post">
+      {% csrf_token %}
+      <h2>Sign in</h2>
+      <span class="muted">Use your assigned SwiftPay account.</span>
+
+      {% if form.errors %}
+      <div class="form-error">Wrong username or password. Please try again.</div>
+      {% endif %}
+
+      <label class="lbl">Username
+        <input class="inp" type="text" name="username" autocomplete="username" required autofocus>
+      </label>
+      <label class="lbl">Password
+        <input class="inp" type="password" name="password" autocomplete="current-password" required>
+      </label>
+
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn">Sign in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

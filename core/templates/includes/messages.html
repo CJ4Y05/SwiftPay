@@ -1,0 +1,5 @@
+{% if messages %}
+{% for message in messages %}
+<div class="flash {% if message.tags == 'error' %}error{% endif %}" role="status">{{ message }}</div>
+{% endfor %}
+{% endif %}

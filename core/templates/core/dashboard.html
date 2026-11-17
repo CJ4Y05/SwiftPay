@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · SwiftPay{% endblock %}
+
+{% block page_title %}Sales Monitoring{% endblock %}
+
+{% block content %}
+<div class="row">
+
+  <div class="dash-main">
+
+    <div class="stat-grid">
+      <div class="stat primary">
+        <div class="stat-top">
+          <div class="stat-icon"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path></svg></div>
+          <span class="pill {% if kpis.sales.bad %}red{% endif %}">{{ kpis.sales.change }}</span>
+        </div>
+        <span class="stat-label">Total Sales Today</span>
+        <strong class="stat-value">{{ kpis.sales.value }}</strong>
+        <span class="stat-note">vs. yesterday</span>
+      </div>
+
+      <div class="stat">
+        <div class="stat-top">
+          <div class="stat-icon"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg></div>
+          <span class="pill {% if kpis.transactions.bad %}red{% endif %}">{{ kpis.transactions.change }}</span>
+        </div>
+        <span class="stat-label">Transactions</span>
+        <strong class="stat-value">{{ kpis.transactions.value }}</strong>
+        <span class="stat-note">vs. yesterday</span>
+      </div>
+
+      <div class="stat">
+        <div class="stat-top">
+          <div class="stat-icon"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="1"></rect><path d="M3 7l3-4h12l3 4"></path></svg></div>
+          <span class="pill {% if kpis.items_sold.bad %}red{% endif %}">{{ kpis.items_sold.change }}</span>
+        </div>
+        <span class="stat-label">Items Sold</span>
+        <strong class="stat-value">{{ kpis.items_sold.value }}</strong>
+        <span class="stat-note">vs. yesterday</span>
+      </div>
+
+      <div class="stat">
+        <div class="stat-top">
+          <div class="stat-icon"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8 12h8"></path></svg></div>
+          <span class="pill {% if kpis.voids.bad %}red{% endif %}">{{ kpis.voids.change }}</span>
+        </div>
+        <span class="stat-label">Voids and Refunds</span>
+        <strong class="stat-value">{{ kpis.voids.value }}</strong>
+        <span class="stat-note">vs. yesterday</span>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Sales vs. Daily Target</h2>
+          <span class="muted">Track daily sales against your target</span>
+        </div>
+        <span class="pill-outline">This week</span>
+      </div>
+      <div class="legend">
+        <span><i class="dot target"></i>Target</span>
+        <span><i class="dot sales"></i>Sales</span>
+      </div>
+      <div class="chart" role="img" aria-label="Bar chart of daily sales against target, Monday to Sunday.">
+        <div class="chart-y">
+          {% for label in axis %}<span>{{ label }}</span>{% endfor %}
+        </div>
+        <div class="chart-plot" aria-hidden="true">
+          {% for d in week %}
+          <div class="bar-pair">
+            <div class="bar target" style="height: {{ d.target_px }}px"></div>
+            <div class="bar sales" style="height: {{ d.sales_px }}px"></div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="chart-days">
+        {% for d in week %}<span>{{ d.day }}</span>{% endfor %}
+      </div>
+    </section>
+
+  </div>
+
+  <div class="dash-side">
+
+    <section class="card mint">
+      <div>
+        <h2>Top Categories</h2>
+        <span class="muted">Items sold today, by category</span>
+      </div>
+      {% if categories %}
+      <div class="pie" role="img" aria-label="Pie chart of sales by category" style="background: conic-gradient({{ pie_gradient }})"></div>
+      <div class="list">
+        {% for c in categories %}
+        <div class="list-row">
+          <span class="list-name">{{ c.name }}</span>
+          <span class="list-right">
+            <strong>{{ c.count }}</strong>
+            <span class="chip {% if c.bad %}red{% endif %}">{{ c.change }}</span>
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">No sales yet today.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div>
+        <h2>Payment Methods</h2>
+        <span class="muted">Share of today’s payments</span>
+      </div>
+      {% if payments %}
+      <div class="bubbles" role="img" aria-label="Share of payments by method">
+        {% for p in payments %}
+        <div class="bubble bubble-{{ forloop.counter }}">{{ p.share }}%</div>
+        {% endfor %}
+      </div>
+      <div class="list small">
+        {% for p in payments %}
+        <div class="meter-row">
+          <span class="meter-name">{{ p.name }}</span>
+          <span class="meter"><span class="c{{ forloop.counter }}" style="width: {{ p.share }}%"></span></span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">No sales yet today.</p>
+      {% endif %}
+    </section>
+
+  </div>
+</div>
+
+<section class="card">
+  <div>
+    <h2>Live Alerts</h2>
+    <span class="muted">Stock, voids, and receipt integrity checks</span>
+  </div>
+  <div class="alert-grid">
+
+    <div class="alert">
+      <strong>Low stock</strong>
+      <span class="alert-text">
+        {% if low_stock_count %}{{ low_stock_count }} item{{ low_stock_count|pluralize }} at or below the reorder level.{% else %}All items are above their reorder level.{% endif %}
+      </span>
+      <a href="{% url 'inventory' %}">View inventory</a>
+    </div>
+
+    <div class="alert">
+      <strong>Voids and refunds</strong>
+      <span class="alert-text">
+        {% if voids_today %}{{ voids_today }} void{{ voids_today|pluralize }} or refund{{ voids_today|pluralize }} today. A manager should review.{% else %}No voids or refunds today.{% endif %}
+      </span>
+    </div>
+
+    <div class="alert">
+      <strong>Receipt integrity</strong>
+      {% if not receipts_checked %}
+        <span class="alert-text">No receipts yet today.</span>
+      {% elif receipts_mismatched %}
+        <span class="alert-text">{{ receipts_mismatched }} of {{ receipts_checked }} receipt{{ receipts_checked|pluralize }} today do not match their fingerprint. Investigate before closing the day.</span>
+        <span class="chip red">Mismatch</span>
+      {% else %}
+        <span class="alert-text">All {{ receipts_checked }} receipt{{ receipts_checked|pluralize }} today match their fingerprint.</span>
+        <span class="chip">Verified</span>
+      {% endif %}
+    </div>
+
+  </div>
+</section>
+{% endblock %}

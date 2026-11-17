@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Checkout · SwiftPay{% endblock %}
+
+{% block page_title %}Checkout{% endblock %}
+{% block page_subtitle %}Cashier: {{ user.username }}{% endblock %}
+
+{% block content %}
+<div class="row">
+
+  <section class="card col-wide">
+    <div class="row tight">
+      <input class="inp grow-2" type="search" id="search" placeholder="Search product" aria-label="Search product" autocomplete="off">
+      <input class="inp grow-1" type="text" id="barcode" placeholder="Scan barcode" aria-label="Scan barcode" autocomplete="off">
+    </div>
+
+    <div class="btn-group" id="filters">
+      <button type="button" class="btn" data-category="">All</button>
+      {% for c in categories %}
+      <button type="button" class="btn light" data-category="{{ c.id }}">{{ c.name }}</button>
+      {% endfor %}
+    </div>
+
+    <div class="grid" id="product-grid">
+      {% for p in products %}
+      <button type="button" class="tile product"
+              data-id="{{ p.id }}"
+              data-name="{{ p.name }}"
+              data-price="{{ p.price }}"
+              data-stock="{{ p.stock_qty }}"
+              data-category="{{ p.category_id }}"
+              data-barcode="{{ p.barcode }}"
+              data-search="{{ p.name|lower }} {{ p.sku|lower }} {{ p.barcode|lower }}"
+              {% if p.stock_qty <= 0 %}disabled{% endif %}>
+        <b>{{ p.name }}</b>
+        {% if p.stock_qty <= 0 %}
+          <span class="chip red">Out of stock</span>
+        {% elif p.stock_qty <= p.reorder_level %}
+          <span class="chip yellow">{{ p.stock_qty }} left</span>
+        {% else %}
+          <span class="muted">{{ p.stock_qty }} left</span>
+        {% endif %}
+        <b>₱{{ p.price|floatformat:"2g" }}</b>
+      </button>
+      {% empty %}
+      <p class="muted">No products yet. Add some in the admin.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card col-narrow" id="order-card" data-pay-url="{% url 'pay' %}">
+    {% csrf_token %}
+    <h2>Current Order</h2>
+
+    <div class="stack" id="order-form">
+      <div class="cart-lines" id="cart-lines"></div>
+      <p class="muted" id="cart-empty">No items yet. Tap a product or scan a barcode.</p>
+
+      <hr class="rule">
+      <div class="ln"><span>Subtotal</span><span id="subtotal">₱0.00</span></div>
+      <div class="ln"><span>Discount</span><span>₱0.00</span></div>
+      <div class="ln"><span>VAT 12% (included)</span><span id="vat">₱0.00</span></div>
+      <div class="ln total"><b>Total</b><b id="total">₱0.00</b></div>
+
+      <div class="btn-group" id="methods">
+        <button type="button" class="btn" data-method="cash">Cash</button>
+        <button type="button" class="btn light" data-method="ewallet">E-wallet</button>
+        <button type="button" class="btn light" data-method="card">Card</button>
+      </div>
+
+      <div class="stack" id="cash-fields">
+        <label class="lbl">Amount received
+          <input class="inp" type="text" id="received" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        </label>
+        <div class="ln"><span>Change</span><b id="change">₱0.00</b></div>
+      </div>
+
+      <label class="lbl" id="ref-field" hidden>Reference no. (optional)
+        <input class="inp" type="text" id="reference" maxlength="100" autocomplete="off">
+      </label>
+
+      <div class="form-error" id="pay-error" hidden></div>
+
+      <button type="button" class="btn light" id="clear-cart">Clear order</button>
+      <button type="button" class="btn pay" id="pay-btn" disabled>Pay</button>
+    </div>
+
+    <div class="stack" id="order-done" hidden>
+      <div class="success">Sale complete</div>
+      <div class="ln"><span>Receipt no.</span><b id="done-receipt"></b></div>
+      <div class="ln"><span>Total</span><b id="done-total"></b></div>
+      <div class="ln"><span>Change</span><b id="done-change"></b></div>
+      <button type="button" class="btn" id="new-sale">New sale</button>
+    </div>
+  </section>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/checkout.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{% if product %}Edit {{ product.name }}{% else %}Add Product{% endif %} · SwiftPay{% endblock %}
+
+{% block page_title %}{% if product %}Edit Product{% else %}Add Product{% endif %}{% endblock %}
+{% block page_subtitle %}{% if product %}{{ product.name }}{% else %}A new item for sale{% endif %}{% endblock %}
+
+{% block content %}
+<section class="card form-card">
+  <form method="post" class="stack">
+    {% csrf_token %}
+
+    {% if form.non_field_errors %}
+    <div class="form-error">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    {% for field in form %}
+    <div class="field">
+      {% if field.field.widget.input_type == "checkbox" %}
+        <label class="check-label">{{ field }} {{ field.label }}</label>
+      {% else %}
+        <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+      {% endif %}
+      {% if field.help_text %}<span class="muted">{{ field.help_text }}</span>{% endif %}
+      {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+
+    <div class="btn-group">
+      <button type="submit" class="btn">Save product</button>
+      <a class="btn light" href="{% url 'product_list' %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,141 @@
+import hashlib
+import hmac
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+from django.conf import settings
+from django.db import transaction
+
+from .models import Payment, Product, Sale, SaleItem, StockMovement
+
+VAT_RATE = Decimal("0.12")  # prices already include VAT
+CENT = Decimal("0.01")
+
+
+class CheckoutError(Exception):
+    """A sale could not be completed. The message is safe to show the cashier."""
+
+
+def money(value):
+    return Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def make_receipt_hash(sale):
+    """Fingerprint of a receipt, made with the project's secret key."""
+    lines = "|".join(
+        f"{item.product_id}:{item.quantity}:{item.unit_price}"
+        for item in sale.items.order_by("id")
+    )
+    payload = (
+        f"{sale.receipt_no}|{sale.created_at.isoformat()}|{sale.cashier_id}|"
+        f"{sale.subtotal}|{sale.discount}|{sale.vat}|{sale.total}|{lines}"
+    )
+    return hmac.new(
+        settings.SECRET_KEY.encode(), payload.encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def receipt_is_valid(sale):
+    """True if the sale still matches the fingerprint made when it was saved."""
+    return hmac.compare_digest(sale.receipt_hash, make_receipt_hash(sale))
+
+
+@transaction.atomic
+def create_sale(cashier, cart, payments, discount=0):
+    """
+    Save one sale. Returns (sale, change).
+
+    cart:     [{"product_id": 1, "quantity": 2}, ...]
+    payments: [{"method": "cash", "amount": "200.00", "reference": ""}, ...]
+    """
+    # 1. Merge the cart into {product_id: quantity}
+    wanted = {}
+    for item in cart:
+        try:
+            pid, quantity = int(item["product_id"]), int(item["quantity"])
+        except (KeyError, TypeError, ValueError):
+            raise CheckoutError("The order contains an invalid item.")
+        if quantity <= 0:
+            raise CheckoutError("Quantities must be at least 1.")
+        wanted[pid] = wanted.get(pid, 0) + quantity
+    if not wanted:
+        raise CheckoutError("The order is empty.")
+
+    # 2. Lock these products so two cashiers can't sell the last item at once,
+    #    then make sure there is enough stock
+    products = {
+        p.pk: p
+        for p in Product.objects.select_for_update().filter(
+            pk__in=list(wanted), active=True
+        )
+    }
+    for pid, quantity in wanted.items():
+        product = products.get(pid)
+        if product is None:
+            raise CheckoutError("A product in the order was not found.")
+        if product.stock < quantity:
+            raise CheckoutError(f"Not enough stock for {product.name}.")
+
+    # 3. Totals. Prices include VAT, so VAT is the tax part of the total.
+    subtotal = money(sum(products[pid].price * qty for pid, qty in wanted.items()))
+    discount = money(discount)
+    if discount < 0 or discount > subtotal:
+        raise CheckoutError("Invalid discount.")
+    total = subtotal - discount
+    vat = money(total * VAT_RATE / (1 + VAT_RATE))
+
+    # 4. Payments
+    cleaned = []
+    for p in payments:
+        method = p.get("method")
+        if method not in Payment.Method.values:
+            raise CheckoutError("Unknown payment method.")
+        try:
+            amount = money(p["amount"])
+        except (KeyError, TypeError, InvalidOperation):
+            raise CheckoutError("Invalid payment amount.")
+        if amount <= 0:
+            raise CheckoutError("Payment amounts must be more than zero.")
+        cleaned.append(
+            {"method": method, "amount": amount, "reference": p.get("reference", "")}
+        )
+    if not cleaned:
+        raise CheckoutError("No payment was given.")
+
+    paid = sum(p["amount"] for p in cleaned)
+    if paid < total:
+        raise CheckoutError("Payment is less than the total.")
+
+    change = paid - total
+    if change > 0:
+        cash = next((p for p in cleaned if p["method"] == "cash"), None)
+        if cash is None or cash["amount"] < change:
+            raise CheckoutError("Only cash can be given back as change.")
+        cash["amount"] -= change  # record only the part that paid for the sale
+
+    # 5. Save the sale and give it a receipt number
+    sale = Sale.objects.create(
+        cashier=cashier, subtotal=subtotal, discount=discount, vat=vat, total=total
+    )
+    sale.receipt_no = f"SP-{sale.pk:06d}"
+
+    # 6. Items at today's price, and stock deducted for each
+    for pid, quantity in wanted.items():
+        product = products[pid]
+        SaleItem.objects.create(
+            sale=sale, product=product, quantity=quantity, unit_price=product.price
+        )
+        StockMovement.objects.create(
+            product=product,
+            quantity=-quantity,
+            reason=StockMovement.Reason.SALE,
+            user=cashier,
+        )
+
+    # 7. Payments, then the fingerprint
+    for p in cleaned:
+        Payment.objects.create(sale=sale, **p)
+
+    sale.receipt_hash = make_receipt_hash(sale)
+    sale.save(update_fields=["receipt_no", "receipt_hash"])
+
+    return sale, change
