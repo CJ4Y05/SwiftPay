@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Stock In · SwiftPay{% endblock %}
+
+{% block page_title %}Stock In{% endblock %}
+{% block page_subtitle %}Record deliveries, returns, and removals{% endblock %}
+
+{% block content %}
+{% include "includes/messages.html" %}
+
+<div class="row">
+
+  <section class="card col-narrow">
+    <h2>Record stock change</h2>
+    <form method="post" class="stack">
+      {% csrf_token %}
+
+      {% if form.non_field_errors %}
+      <div class="form-error">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      {% for field in form %}
+      <div class="field">
+        <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+      </div>
+      {% endfor %}
+
+      <button type="submit" class="btn">Record</button>
+      <a class="btn light" href="{% url 'inventory' %}">Back to inventory</a>
+    </form>
+  </section>
+
+  <section class="card col-wide">
+    <h2>Recent stock movements</h2>
+    <span class="muted">The latest 15, including sales</span>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Product</th>
+            <th>Change</th>
+            <th>Reason</th>
+            <th>By</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in recent %}
+          <tr>
+            <td>{{ m.created_at|date:"M j, g:i A" }}</td>
+            <td>{{ m.product.name }}</td>
+            <td class="{% if m.quantity < 0 %}delta-down{% else %}delta-up{% endif %}">{{ m.quantity|stringformat:"+d" }}</td>
+            <td>{{ m.get_reason_display }}</td>
+            <td>{{ m.user.username }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5">No stock movements yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+{% endblock %}

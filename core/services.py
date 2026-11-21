@@ -139,3 +139,32 @@ def create_sale(cashier, cart, payments, discount=0):
     sale.save(update_fields=["receipt_no", "receipt_hash"])
 
     return sale, change
+
+class StockError(Exception):
+    """A stock change was refused. The message is safe to show."""
+
+
+ADD_REASONS = (StockMovement.Reason.RESTOCK, StockMovement.Reason.RETURN)
+REMOVE_REASONS = (StockMovement.Reason.DAMAGED, StockMovement.Reason.EXPIRED)
+
+
+@transaction.atomic
+def record_stock_change(user, product_id, reason, quantity):
+    """Add or remove stock. quantity is always positive; the reason sets the direction."""
+    if reason not in ADD_REASONS + REMOVE_REASONS:
+        raise StockError("That reason cannot be used here.")
+    if quantity <= 0:
+        raise StockError("Quantity must be at least 1.")
+
+    try:
+        product = Product.objects.select_for_update().get(pk=product_id)
+    except Product.DoesNotExist:
+        raise StockError("Product not found.")
+
+    change = quantity if reason in ADD_REASONS else -quantity
+    if change < 0 and product.stock < quantity:
+        raise StockError(f"Only {product.stock} in stock. Cannot remove {quantity}.")
+
+    return StockMovement.objects.create(
+        product=product, quantity=change, reason=reason, user=user
+    )

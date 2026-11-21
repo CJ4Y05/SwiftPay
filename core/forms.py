@@ -1,5 +1,6 @@
 from django import forms
-
+from django.db.models import Sum
+from django.db.models.functions import Coalesce
 from .models import Category, Product
 
 
@@ -52,3 +53,30 @@ class CategoryForm(StyledModelForm):
     class Meta:
         model = Category
         fields = ["name"]
+
+
+class ProductChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        return f"{obj.name} ({obj.sku}) · {obj.stock_qty} in stock"
+
+
+class StockForm(forms.Form):
+    REASON_CHOICES = [
+        ("restock", "Stock in (delivery or restock)"),
+        ("return", "Customer return (adds stock)"),
+        ("damaged", "Remove: damaged"),
+        ("expired", "Remove: expired"),
+    ]
+
+    product = ProductChoiceField(
+        queryset=Product.objects.filter(active=True)
+        .annotate(stock_qty=Coalesce(Sum("movements__quantity"), 0))
+        .order_by("name")
+    )
+    reason = forms.ChoiceField(choices=REASON_CHOICES)
+    quantity = forms.IntegerField(min_value=1)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "inp"

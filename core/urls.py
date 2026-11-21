@@ -14,4 +14,5 @@ urlpatterns = [
     path("products/new/", views.product_form, name="product_add"),
     path("products/<int:pk>/edit/", views.product_form, name="product_edit"),
     path("categories/add/", views.category_add, name="category_add"),
+    path("inventory/stock/", views.stock_in, name="stock_in"),
 ]

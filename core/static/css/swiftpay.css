@@ -600,3 +600,7 @@ td { padding: 12px 8px; border-bottom: 1px solid #EEF2EF; }
   color: var(--accent);
 }
 .flash.error { background: #FBE9E9; color: var(--red); }
+
+/* ---------- Stock movements ---------- */
+.delta-up { color: var(--green); font-weight: 700; }
+.delta-down { color: var(--red); font-weight: 700; }

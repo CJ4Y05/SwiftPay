@@ -13,10 +13,16 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import CategoryForm, ProductForm
-from .models import Category, Payment, Product, Sale, SaleItem, User
+from .forms import CategoryForm, ProductForm, StockForm
+from .models import Category, Payment, Product, Sale, SaleItem, StockMovement, User
 from .permissions import role_required
-from .services import CheckoutError, create_sale, receipt_is_valid
+from .services import (
+    CheckoutError,
+    StockError,
+    create_sale,
+    receipt_is_valid,
+    record_stock_change,
+)
 
 PLOT_HEIGHT_PX = 200  # height of the bar chart area
 CHART_COLORS = ["var(--accent)", "var(--green)", "var(--green-soft)"]
@@ -356,3 +362,27 @@ def category_add(request):
     else:
         messages.error(request, " ".join(form.errors["name"]))
     return redirect("product_list")
+
+# ---------- Stock In ----------
+
+@login_required
+@role_required(*MANAGE_ROLES)
+def stock_in(request):
+    form = StockForm(request.POST if request.method == "POST" else None)
+
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            record_stock_change(
+                request.user, data["product"].pk, data["reason"], data["quantity"]
+            )
+        except StockError as e:
+            form.add_error(None, str(e))
+        else:
+            messages.success(request, f"Stock updated for {data['product'].name}.")
+            return redirect("stock_in")
+
+    recent = StockMovement.objects.select_related("product", "user").order_by(
+        "-created_at"
+    )[:15]
+    return render(request, "core/stock_form.html", {"form": form, "recent": recent})

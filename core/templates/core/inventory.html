@@ -16,14 +16,12 @@
   <section class="card col-wide">
     <div class="card-head">
       <h2>Product List</h2>
+      {% if user.is_superuser or user.role == "admin" or user.role == "manager" %}
       <div class="btn-group">
-        {% if user.is_staff %}
-        <a class="btn light" href="{% url 'admin:core_stockmovement_add' %}">Stock In</a>
-        {% endif %}
-        {% if user.is_superuser or user.role == "admin" or user.role == "manager" %}
+        <a class="btn light" href="{% url 'stock_in' %}">Stock In</a>
         <a class="btn" href="{% url 'product_add' %}">Add Product</a>
-        {% endif %}
       </div>
+      {% endif %}
     </div>
 
     <form method="get">
