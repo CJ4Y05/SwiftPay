@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Not allowed · SwiftPay{% endblock %}
+
+{% block page_title %}Not allowed{% endblock %}
+{% block page_subtitle %}Your role cannot open this page{% endblock %}
+
+{% block content %}
+<section class="card form-card">
+  <h2>You don't have access to this page</h2>
+  <span class="muted">You are signed in as {{ user.username }} ({{ user.get_role_display }}). If you need access, ask an admin.</span>
+  <a class="btn" href="{% url 'dashboard' %}">Go to my home page</a>
+</section>
+{% endblock %}

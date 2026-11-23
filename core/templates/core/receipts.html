@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Receipts · SwiftPay{% endblock %}
+
+{% block page_title %}Receipts{% endblock %}
+{% block page_subtitle %}Find and print a receipt{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form method="get">
+    <input class="inp" type="search" name="q" value="{{ q }}" placeholder="Search by receipt number, e.g. SP-000012" aria-label="Search receipts">
+  </form>
+
+  <span class="muted">The latest 50. Opening a receipt later than 10 minutes after the sale, or as anyone other than the cashier who made it, prints a marked duplicate and is recorded in the audit log.</span>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Receipt</th>
+          <th>Time</th>
+          <th>Cashier</th>
+          <th>Total</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sales %}
+        <tr>
+          <td><b>{{ s.receipt_no }}</b></td>
+          <td>{{ s.created_at|date:"M j, g:i A" }}</td>
+          <td>{{ s.cashier.username }}</td>
+          <td>₱{{ s.total|floatformat:"2g" }}</td>
+          <td><span class="chip {% if s.status == 'voided' %}red{% elif s.status == 'refunded' %}yellow{% endif %}">{{ s.get_status_display }}</span></td>
+          <td><a class="btn light" href="{% url 'receipt' s.pk %}">Open</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">No receipts found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

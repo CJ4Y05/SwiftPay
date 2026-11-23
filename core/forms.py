@@ -2,6 +2,14 @@ from django import forms
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
 from .models import Category, Product
+from django import forms
+from django.contrib.auth import password_validation
+from django.contrib.auth.forms import SetPasswordForm
+from django.core.exceptions import ValidationError
+from django.db.models import Sum
+from django.db.models.functions import Coalesce
+from .models import Category, Product, StoreSettings, User
+from .models import Category, Product, User
 
 
 class StyledModelForm(forms.ModelForm):
@@ -80,3 +88,98 @@ class StockForm(forms.Form):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs["class"] = "inp"
+
+class PinForm(forms.Form):
+    current_password = forms.CharField(
+        label="Your account password",
+        widget=forms.PasswordInput(attrs={"class": "inp", "autocomplete": "current-password"}),
+    )
+    new_pin = forms.RegexField(
+        regex=r"^\d{4,6}$",
+        label="New PIN (4 to 6 digits)",
+        error_messages={"invalid": "Use 4 to 6 digits, numbers only."},
+        widget=forms.PasswordInput(
+            attrs={"class": "inp", "inputmode": "numeric", "autocomplete": "off", "maxlength": "6"}
+        ),
+    )
+    confirm_pin = forms.CharField(
+        label="Confirm PIN",
+        widget=forms.PasswordInput(
+            attrs={"class": "inp", "inputmode": "numeric", "autocomplete": "off", "maxlength": "6"}
+        ),
+    )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("new_pin") and data.get("new_pin") != data.get("confirm_pin"):
+            self.add_error("confirm_pin", "The two PINs do not match.")
+        return data
+
+class UserAddForm(StyledModelForm):
+    password1 = forms.CharField(
+        label="Password",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    password2 = forms.CharField(
+        label="Confirm password",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    class Meta:
+        model = User
+        fields = ["username", "first_name", "last_name", "role"]
+
+    def clean(self):
+        data = super().clean()
+        p1, p2 = data.get("password1"), data.get("password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("password2", "The two passwords do not match.")
+        elif p1:
+            try:
+                password_validation.validate_password(p1, self.instance)
+            except ValidationError as e:
+                self.add_error("password1", e)
+        return data
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.set_password(self.cleaned_data["password1"])
+        if commit:
+            user.save()
+        return user
+
+
+class UserEditForm(StyledModelForm):
+    class Meta:
+        model = User
+        fields = ["first_name", "last_name", "role", "is_active"]
+        labels = {"is_active": "Active (can sign in)"}
+
+    def __init__(self, *args, editing_self=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if editing_self:
+            # Disabled fields ignore anything sent by the browser
+            for name in ("role", "is_active"):
+                self.fields[name].disabled = True
+                self.fields[name].help_text = (
+                    "You cannot change your own role or deactivate yourself."
+                )
+
+
+class AdminSetPasswordForm(SetPasswordForm):
+    """An admin choosing a new password for someone."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "inp"
+
+class StoreSettingsForm(StyledModelForm):
+    class Meta:
+        model = StoreSettings
+        fields = ["store_name", "address", "phone", "tin", "receipt_footer"]
+        labels = {
+            "store_name": "Store name",
+            "tin": "TIN (tax ID, optional)",
+            "receipt_footer": "Message at the bottom of receipts",
+        }

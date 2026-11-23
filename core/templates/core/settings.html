@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Settings · SwiftPay{% endblock %}
+
+{% block page_title %}Settings{% endblock %}
+{% block page_subtitle %}Your account{% if is_admin %} and the store{% endif %}{% endblock %}
+
+{% block content %}
+{% include "includes/messages.html" %}
+
+<div class="row">
+
+  <section class="card col-narrow">
+    <h2>My account</h2>
+    <div class="ln"><span>Username</span><b>{{ user.username }}</b></div>
+    <div class="ln"><span>Role</span><b>{{ user.get_role_display }}</b></div>
+  </section>
+
+  {% if is_approver %}
+  <section class="card col-wide">
+    <h2>Approval PIN</h2>
+    <span class="muted">
+      You need this PIN to approve voids and refunds.
+      {% if has_pin %}A PIN is set. Saving a new one replaces it.{% else %}You have not set one yet.{% endif %}
+    </span>
+
+    <form method="post" class="stack form-card">
+      {% csrf_token %}
+      <input type="hidden" name="form" value="pin">
+      {% for field in pin_form %}
+      <div class="field">
+        <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn">Save PIN</button>
+    </form>
+  </section>
+  {% endif %}
+
+</div>
+
+{% if is_admin %}
+<section class="card">
+  <h2>Store details</h2>
+  <span class="muted">Printed at the top and bottom of every receipt.</span>
+
+  <form method="post" class="stack form-card">
+    {% csrf_token %}
+    <input type="hidden" name="form" value="store">
+    {% for field in store_form %}
+    <div class="field">
+      <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn">Save store details</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

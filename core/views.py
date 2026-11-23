@@ -2,6 +2,7 @@ import json
 import math
 from datetime import date, timedelta
 from decimal import Decimal
+from django.contrib.auth.hashers import make_password
 
 from django.conf import settings
 from django.contrib import messages
@@ -16,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .audit import client_ip, log
-from .forms import CategoryForm, ProductForm, StockForm
+from .forms import CategoryForm, PinForm, ProductForm, StockForm
 from .models import (
     AuditLog,
     Category,
@@ -27,17 +28,31 @@ from .models import (
     StockMovement,
     User,
     VoidRefund,
+    StoreSettings
 )
 from .permissions import role_required
 from .services import (
     CheckoutError,
     RequestError,
     StockError,
+    approve_request,
     can_approve,
     create_sale,
     receipt_is_valid,
     record_stock_change,
+    reject_request,
     request_void_refund,
+)
+
+from .forms import (
+    AdminSetPasswordForm,
+    CategoryForm,
+    PinForm,
+    ProductForm,
+    StockForm,
+    UserAddForm,
+    UserEditForm,
+    StoreSettingsForm,
 )
 
 PLOT_HEIGHT_PX = 200  # height of the bar chart area
@@ -96,9 +111,8 @@ def day_totals(day):
     items = SaleItem.objects.filter(
         sale__created_at__date=day, sale__status=completed
     ).aggregate(n=Coalesce(Sum("quantity"), 0))["n"]
-    voids = Sale.objects.filter(
-        created_at__date=day,
-        status__in=[Sale.Status.VOIDED, Sale.Status.REFUNDED],
+    voids = VoidRefund.objects.filter(
+        status=VoidRefund.Status.APPROVED, decided_at__date=day
     ).count()
     return {
         "revenue": sums["revenue"],
@@ -283,6 +297,7 @@ def inventory(request):
 # ---------- Checkout ----------
 
 @login_required
+@role_required(User.Role.ADMIN, User.Role.MANAGER, User.Role.CASHIER)
 def checkout(request):
     context = {
         "products": active_products().order_by("name"),
@@ -586,3 +601,263 @@ def void_refund_request(request, pk):
     else:
         messages.success(request, "Sent for approval. A manager or admin must approve it.")
     return redirect(f"{reverse('transactions')}?sale={sale.pk}")
+
+# ---------- Voids and refunds: decisions ----------
+
+@login_required
+def voids(request):
+    user = request.user
+    sees_all = user.is_superuser or user.role != User.Role.CASHIER
+
+    requests_qs = VoidRefund.objects.select_related("sale", "requested_by", "decided_by")
+    if not sees_all:
+        requests_qs = requests_qs.filter(requested_by=user)  # cashiers: their own only
+
+    context = {
+        "pending": list(requests_qs.filter(status=VoidRefund.Status.PENDING).order_by("created_at")),
+        "decided": list(
+            requests_qs.exclude(status=VoidRefund.Status.PENDING).order_by("-decided_at")[:50]
+        ),
+        "is_approver": can_approve(user),
+        "sees_all": sees_all,
+    }
+    return render(request, "core/voids.html", context)
+
+
+@login_required
+@role_required(User.Role.ADMIN, User.Role.MANAGER)
+@require_POST
+def request_approve(request, pk):
+    try:
+        approve_request(
+            request.user,
+            pk,
+            request.POST.get("pin", ""),
+            restock=request.POST.get("restock") == "on",
+            ip=client_ip(request),
+        )
+    except RequestError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "Approved. The sale has been updated.")
+    return redirect("voids")
+
+
+@login_required
+@role_required(User.Role.ADMIN, User.Role.MANAGER)
+@require_POST
+def request_reject(request, pk):
+    try:
+        reject_request(request.user, pk, ip=client_ip(request))
+    except RequestError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "Rejected. The sale is unchanged.")
+    return redirect("voids")
+
+
+# ---------- Settings ----------
+
+@login_required
+def settings_page(request):
+    user = request.user
+    is_approver = can_approve(user)
+    is_admin = user.is_superuser or user.role == User.Role.ADMIN
+    store = StoreSettings.load()
+
+    pin_form = PinForm()
+    store_form = StoreSettingsForm(instance=store)
+
+    if request.method == "POST":
+        which = request.POST.get("form")
+
+        if which == "pin" and is_approver:
+            pin_form = PinForm(request.POST)
+            if pin_form.is_valid():
+                if not user.check_password(pin_form.cleaned_data["current_password"]):
+                    pin_form.add_error("current_password", "That password is not correct.")
+                else:
+                    user.pin_hash = make_password(pin_form.cleaned_data["new_pin"])
+                    user.save(update_fields=["pin_hash"])
+                    log(user, AuditLog.Action.PIN_CHANGED, ip=client_ip(request))
+                    messages.success(request, "Your approval PIN is saved.")
+                    return redirect("settings")
+
+        elif which == "store" and is_admin:
+            store_form = StoreSettingsForm(request.POST, instance=store)
+            if store_form.is_valid():
+                changed = store_form.changed_data
+                with transaction.atomic():
+                    store_form.save()
+                    if changed:
+                        log(
+                            user,
+                            AuditLog.Action.SETTINGS_CHANGED,
+                            reference="Store details",
+                            details="Changed: " + ", ".join(changed),
+                            ip=client_ip(request),
+                        )
+                messages.success(request, "Store details saved.")
+                return redirect("settings")
+
+    return render(
+        request,
+        "core/settings.html",
+        {
+            "pin_form": pin_form,
+            "store_form": store_form,
+            "is_approver": is_approver,
+            "is_admin": is_admin,
+            "has_pin": bool(user.pin_hash),
+        },
+    )
+# ---------- Users and roles ----------
+
+@login_required
+@role_required(User.Role.ADMIN)
+def users_list(request):
+    return render(
+        request, "core/users.html", {"people": User.objects.order_by("username")}
+    )
+
+
+@login_required
+@role_required(User.Role.ADMIN)
+def user_add(request):
+    form = UserAddForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            new_user = form.save()
+            log(
+                request.user,
+                AuditLog.Action.USER_ADDED,
+                reference=new_user.username,
+                details=f"Role: {new_user.get_role_display()}",
+                ip=client_ip(request),
+            )
+        messages.success(request, f"{new_user.username} was added.")
+        return redirect("users_list")
+    return render(request, "core/user_form.html", {"form": form, "target": None})
+
+
+@login_required
+@role_required(User.Role.ADMIN)
+def user_edit(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    editing_self = target.pk == request.user.pk
+    old_role, old_active = target.role, target.is_active  # read before the form changes them
+
+    form = UserEditForm(
+        request.POST if request.method == "POST" else None,
+        instance=target,
+        editing_self=editing_self,
+    )
+    if request.method == "POST" and form.is_valid():
+        ip = client_ip(request)
+        with transaction.atomic():
+            saved = form.save(commit=False)
+            role_changed = saved.role != old_role
+            if role_changed:
+                saved.pin_hash = ""  # a new role needs a fresh approval PIN
+            saved.save()
+
+            if role_changed:
+                log(
+                    request.user,
+                    AuditLog.Action.USER_ROLE_CHANGED,
+                    reference=saved.username,
+                    details=(
+                        f"{User.Role(old_role).label} → {saved.get_role_display()}. "
+                        "Approval PIN cleared."
+                    ),
+                    ip=ip,
+                )
+            if saved.is_active != old_active:
+                log(
+                    request.user,
+                    AuditLog.Action.USER_REACTIVATED
+                    if saved.is_active
+                    else AuditLog.Action.USER_DEACTIVATED,
+                    reference=saved.username,
+                    ip=ip,
+                )
+        messages.success(request, f"{saved.username} was updated.")
+        return redirect("users_list")
+
+    return render(
+        request,
+        "core/user_form.html",
+        {"form": form, "target": target, "editing_self": editing_self},
+    )
+
+
+@login_required
+@role_required(User.Role.ADMIN)
+def user_password(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    form = AdminSetPasswordForm(target, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            form.save()
+            log(
+                request.user,
+                AuditLog.Action.PASSWORD_RESET,
+                reference=target.username,
+                ip=client_ip(request),
+            )
+        if target.pk == request.user.pk:
+            update_session_auth_hash(request, target)  # stay signed in after changing your own
+        messages.success(request, f"A new password was set for {target.username}.")
+        return redirect("users_list")
+    return render(request, "core/user_password.html", {"form": form, "target": target})
+
+# ---------- Receipts ----------
+
+RECEIPT_ORIGINAL_MINUTES = 10
+
+
+@login_required
+def receipts(request):
+    user = request.user
+    base = Sale.objects.select_related("cashier")
+    if not user.is_superuser and user.role == User.Role.CASHIER:
+        base = base.filter(cashier=user)  # cashiers: their own receipts only
+
+    q = request.GET.get("q", "").strip()
+    if q:
+        base = base.filter(receipt_no__icontains=q)
+
+    return render(
+        request,
+        "core/receipts.html",
+        {"sales": base.order_by("-created_at")[:50], "q": q},
+    )
+
+
+@login_required
+def receipt(request, pk):
+    user = request.user
+    visible = Sale.objects.select_related("cashier").prefetch_related(
+        "items__product", "payments"
+    )
+    if not user.is_superuser and user.role == User.Role.CASHIER:
+        visible = visible.filter(cashier=user)
+    sale = get_object_or_404(visible, pk=pk)
+
+    # The original is for the cashier who made the sale, shortly after it.
+    # Anything else is a copy, and copies are logged.
+    fresh = timezone.now() - sale.created_at < timedelta(minutes=RECEIPT_ORIGINAL_MINUTES)
+    is_copy = not (fresh and sale.cashier_id == user.pk)
+    if is_copy:
+        log(
+            user,
+            AuditLog.Action.RECEIPT_REPRINTED,
+            reference=sale.receipt_no,
+            ip=client_ip(request),
+        )
+
+    return render(
+        request,
+        "core/receipt.html",
+        {"sale": sale, "store": StoreSettings.load(), "is_copy": is_copy},
+    )

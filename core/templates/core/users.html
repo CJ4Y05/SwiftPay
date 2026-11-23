@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Users and Roles · SwiftPay{% endblock %}
+
+{% block page_title %}Users and Roles{% endblock %}
+{% block page_subtitle %}Who can sign in, and what they can do{% endblock %}
+
+{% block content %}
+{% include "includes/messages.html" %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Users and Roles</h2>
+    <a class="btn" href="{% url 'user_add' %}">Add User</a>
+  </div>
+  <span class="muted">Accounts are deactivated, never deleted, so their history stays correct.</span>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Role</th>
+          <th>Approval PIN</th>
+          <th>Last sign-in</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in people %}
+        <tr>
+          <td>
+            <b>{{ u.username }}</b>
+            {% if u.get_full_name %}<br><span class="muted">{{ u.get_full_name }}</span>{% endif %}
+          </td>
+          <td>
+            {{ u.get_role_display }}
+            {% if u.is_superuser %}<span class="chip gray">Superuser</span>{% endif %}
+          </td>
+          <td>
+            {% if u.role == 'admin' or u.role == 'manager' %}{% if u.pin_hash %}Set{% else %}Not set{% endif %}{% else %}—{% endif %}
+          </td>
+          <td>{{ u.last_login|date:"M j, g:i A"|default:"Never" }}</td>
+          <td>
+            {% if u.is_active %}<span class="chip">Active</span>{% else %}<span class="chip gray">Inactive</span>{% endif %}
+          </td>
+          <td>
+            <div class="btn-group">
+              <a class="btn light" href="{% url 'user_edit' u.pk %}">Edit</a>
+              <a class="btn light" href="{% url 'user_password' u.pk %}">Reset password</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

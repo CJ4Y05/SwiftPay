@@ -1,6 +1,10 @@
 import hashlib
 import hmac
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from datetime import timedelta
+
+from django.contrib.auth.hashers import check_password
+from django.utils import timezone
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -239,4 +243,120 @@ def request_void_refund(user, sale, kind, reason, ip=None):
         else AuditLog.Action.REFUND_REQUESTED
     )
     log(user, action, reference=sale.receipt_no, details=reason[:300], ip=ip)
+    return req
+
+PIN_MAX_FAILURES = 5
+PIN_LOCK_MINUTES = 15
+
+
+def check_approval_pin(approver, pin, ip=None):
+    """Raise RequestError unless this is the approver's correct PIN. Locks after 5 wrong tries."""
+    since = timezone.now() - timedelta(minutes=PIN_LOCK_MINUTES)
+    recent_failures = AuditLog.objects.filter(
+        user=approver, action=AuditLog.Action.PIN_FAILED, created_at__gte=since
+    ).count()
+    if recent_failures >= PIN_MAX_FAILURES:
+        raise RequestError(
+            f"Too many wrong PINs. Try again in {PIN_LOCK_MINUTES} minutes."
+        )
+    if not approver.pin_hash:
+        raise RequestError("You have not set an approval PIN yet. Set one in Settings.")
+    if not check_password(pin or "", approver.pin_hash):
+        log(approver, AuditLog.Action.PIN_FAILED, details="Wrong approval PIN", ip=ip)
+        left = PIN_MAX_FAILURES - recent_failures - 1
+        raise RequestError(
+            "Wrong PIN. " + (f"{left} tries left." if left > 0 else "Locked for 15 minutes.")
+        )
+
+
+def approve_request(approver, request_id, pin, restock=True, ip=None):
+    """Approve a void or refund. Needs the approver's PIN."""
+    if not can_approve(approver):
+        raise RequestError("Only a manager or admin can approve.")
+
+    first = VoidRefund.objects.filter(pk=request_id).first()
+    if first is None:
+        raise RequestError("Request not found.")
+    if first.requested_by_id == approver.pk:
+        raise RequestError(
+            "You cannot approve your own request. Ask another manager or admin."
+        )
+
+    # Outside the transaction, so a wrong try is still recorded
+    check_approval_pin(approver, pin, ip)
+
+    with transaction.atomic():
+        req = (
+            VoidRefund.objects.select_for_update()
+            .select_related("sale", "requested_by")
+            .get(pk=request_id)
+        )
+        if req.status != VoidRefund.Status.PENDING:
+            raise RequestError("This request was already decided.")
+
+        sale = Sale.objects.select_for_update().get(pk=req.sale_id)
+        if sale.status != Sale.Status.COMPLETED:
+            raise RequestError("This sale is no longer completed.")
+
+        is_void = req.kind == VoidRefund.Kind.VOID
+        sale.status = Sale.Status.VOIDED if is_void else Sale.Status.REFUNDED
+        sale.save(update_fields=["status"])
+
+        if restock:
+            for item in sale.items.select_related("product"):
+                StockMovement.objects.create(
+                    product=item.product,
+                    quantity=item.quantity,
+                    reason=StockMovement.Reason.RETURN,
+                    user=approver,
+                )
+
+        req.status = VoidRefund.Status.APPROVED
+        req.decided_by = approver
+        req.decided_at = timezone.now()
+        req.restocked = restock
+        req.save(update_fields=["status", "decided_by", "decided_at", "restocked"])
+
+        log(
+            approver,
+            AuditLog.Action.SALE_VOIDED if is_void else AuditLog.Action.SALE_REFUNDED,
+            reference=sale.receipt_no,
+            details=(
+                f"Reason: {req.reason}. Requested by {req.requested_by.username}. "
+                f"Stock {'returned' if restock else 'not returned'}."
+            ),
+            ip=ip,
+        )
+    return req
+
+
+@transaction.atomic
+def reject_request(approver, request_id, ip=None):
+    """Reject a void or refund. No PIN needed."""
+    if not can_approve(approver):
+        raise RequestError("Only a manager or admin can reject.")
+
+    req = (
+        VoidRefund.objects.select_for_update()
+        .select_related("sale")
+        .filter(pk=request_id)
+        .first()
+    )
+    if req is None:
+        raise RequestError("Request not found.")
+    if req.status != VoidRefund.Status.PENDING:
+        raise RequestError("This request was already decided.")
+
+    req.status = VoidRefund.Status.REJECTED
+    req.decided_by = approver
+    req.decided_at = timezone.now()
+    req.save(update_fields=["status", "decided_by", "decided_at"])
+
+    log(
+        approver,
+        AuditLog.Action.REQUEST_REJECTED,
+        reference=req.sale.receipt_no,
+        details=f"{req.get_kind_display()} rejected. Reason given: {req.reason}",
+        ip=ip,
+    )
     return req

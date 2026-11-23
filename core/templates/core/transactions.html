@@ -113,6 +113,7 @@
       <span class="chip">Verified: matches its fingerprint</span>
       {% else %}
       <span class="chip red">Mismatch: this receipt was changed</span>
+      <a class="btn light" href="{% url 'receipt' selected.pk %}">Open receipt</a>
       {% endif %}
 
       {% if selected.requests.all %}
@@ -163,6 +164,7 @@
       {% empty %}
       <span class="muted">Nothing waiting for approval.</span>
       {% endfor %}
+      <a class="btn light" href="{% url 'voids' %}">Open Voids and Refunds</a>
     </section>
   </div>
 

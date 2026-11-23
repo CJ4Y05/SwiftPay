@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Receipt {{ sale.receipt_no }} · SwiftPay{% endblock %}
+
+{% block layout %}
+<div class="receipt-page">
+
+  <div class="btn-group no-print">
+    <button type="button" class="btn" onclick="window.print()">Print</button>
+    <a class="btn light" href="{% url 'transactions' %}?sale={{ sale.pk }}">Back to transactions</a>
+    <a class="btn light" href="{% url 'receipts' %}">All receipts</a>
+  </div>
+
+  <article class="receipt">
+    <div class="receipt-head">
+      <strong>{{ store.store_name }}</strong>
+      {% if store.address %}<span>{{ store.address }}</span>{% endif %}
+      {% if store.phone %}<span>Tel: {{ store.phone }}</span>{% endif %}
+      {% if store.tin %}<span>TIN: {{ store.tin }}</span>{% endif %}
+    </div>
+
+    <hr>
+
+    {% if sale.status != "completed" %}
+    <div class="banner void">{{ sale.get_status_display|upper }} · NOT VALID</div>
+    {% endif %}
+    {% if is_copy %}
+    <div class="banner copy">DUPLICATE COPY</div>
+    {% endif %}
+
+    <div class="ln"><span>Receipt no.</span><b>{{ sale.receipt_no }}</b></div>
+    <div class="ln"><span>Date</span><span>{{ sale.created_at|date:"M j, Y g:i A" }}</span></div>
+    <div class="ln"><span>Cashier</span><span>{{ sale.cashier.username }}</span></div>
+
+    <hr>
+
+    {% for i in sale.items.all %}
+    <div class="r-item">
+      <span>{{ i.product.name }}</span>
+      <div class="ln"><span>{{ i.quantity }} × ₱{{ i.unit_price|floatformat:"2g" }}</span><span>₱{{ i.line_total|floatformat:"2g" }}</span></div>
+    </div>
+    {% endfor %}
+
+    <hr>
+
+    <div class="ln"><span>Subtotal</span><span>₱{{ sale.subtotal|floatformat:"2g" }}</span></div>
+    {% if sale.discount %}
+    <div class="ln"><span>Discount</span><span>−₱{{ sale.discount|floatformat:"2g" }}</span></div>
+    {% endif %}
+    <div class="ln"><span>VAT 12% (included)</span><span>₱{{ sale.vat|floatformat:"2g" }}</span></div>
+    <div class="ln r-total"><b>TOTAL</b><b>₱{{ sale.total|floatformat:"2g" }}</b></div>
+
+    {% for p in sale.payments.all %}
+    <div class="ln"><span>Paid by {{ p.get_method_display }}</span><span>₱{{ p.amount|floatformat:"2g" }}</span></div>
+    {% endfor %}
+
+    <hr>
+
+    {% if store.receipt_footer %}<div class="receipt-foot">{{ store.receipt_footer }}</div>{% endif %}
+    <div class="receipt-code">Receipt code: {{ sale.receipt_hash|slice:":16" }}</div>
+  </article>
+
+</div>
+{% endblock %}

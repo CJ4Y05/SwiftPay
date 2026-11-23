@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Voids and Refunds · SwiftPay{% endblock %}
+
+{% block page_title %}Voids and Refunds{% endblock %}
+{% block page_subtitle %}Requests that change a completed sale{% endblock %}
+
+{% block content %}
+{% include "includes/messages.html" %}
+
+<section class="card">
+  <h2>Waiting for a decision</h2>
+  <span class="muted">
+    {% if is_approver %}Approving needs your approval PIN. You cannot approve your own request.
+    {% elif sees_all %}Read-only view.
+    {% else %}Your own requests. A manager or admin decides them.{% endif %}
+  </span>
+
+  {% for r in pending %}
+  <div class="tile request">
+    <b>{{ r.get_kind_display }} for
+      <a class="receipt-link" href="{% url 'transactions' %}?sale={{ r.sale.pk }}">{{ r.sale.receipt_no }}</a>
+      · ₱{{ r.sale.total|floatformat:"2g" }}</b>
+    <span class="muted">Reason: {{ r.reason }}</span>
+    <span class="muted">Requested by {{ r.requested_by.username }} · {{ r.created_at|date:"M j, g:i A" }}</span>
+
+    {% if is_approver %}
+      {% if r.requested_by_id == user.pk %}
+      <span class="muted">You made this request, so another manager or admin must approve it.</span>
+      {% else %}
+      <form method="post" action="{% url 'request_approve' r.pk %}" class="approve-form">
+        {% csrf_token %}
+        <input class="inp" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Your approval PIN" aria-label="Approval PIN" required>
+        <label class="check-label"><input type="checkbox" name="restock" checked> Put the items back in stock</label>
+        <button type="submit" class="btn">Approve</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'request_reject' r.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn light">Reject</button>
+      </form>
+    {% endif %}
+  </div>
+  {% empty %}
+  <span class="muted">Nothing is waiting.</span>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>Recent decisions</h2>
+  <span class="muted">The latest 50</span>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Receipt</th>
+          <th>Type</th>
+          <th>Result</th>
+          <th>Reason</th>
+          <th>Requested by</th>
+          <th>Decided by</th>
+          <th>When</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in decided %}
+        <tr>
+          <td><a class="receipt-link" href="{% url 'transactions' %}?sale={{ r.sale.pk }}">{{ r.sale.receipt_no }}</a></td>
+          <td>{{ r.get_kind_display }}</td>
+          <td><span class="chip {% if r.status == 'rejected' %}red{% endif %}">{{ r.get_status_display }}</span></td>
+          <td>{{ r.reason }}</td>
+          <td>{{ r.requested_by.username }}</td>
+          <td>{{ r.decided_by.username|default:"—" }}</td>
+          <td>{{ r.decided_at|date:"M j, g:i A" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">No decisions yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

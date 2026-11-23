@@ -174,6 +174,10 @@ class AuditLog(models.Model):
         USER_ADDED = "user_added", "User added"
         USER_ROLE_CHANGED = "user_role_changed", "User role updated"
         SETTINGS_CHANGED = "settings_changed", "Settings changed"
+        USER_DEACTIVATED = "user_deactivated", "User deactivated"
+        USER_REACTIVATED = "user_reactivated", "User reactivated"
+        PASSWORD_RESET = "password_reset", "Password reset"
+        RECEIPT_REPRINTED = "receipt_reprinted", "Receipt reprinted"
 
     # Empty for a failed sign-in by someone who isn't a user
     user = models.ForeignKey(
@@ -249,3 +253,26 @@ class VoidRefund(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} for {self.sale.receipt_no} ({self.status})"
+
+class StoreSettings(models.Model):
+    """One row only: the store's details, printed on receipts."""
+
+    store_name = models.CharField(max_length=100, default="SwiftPay Store")
+    address = models.CharField(max_length=200, blank=True)
+    phone = models.CharField(max_length=50, blank=True)
+    tin = models.CharField("TIN", max_length=30, blank=True)
+    receipt_footer = models.CharField(
+        max_length=200, default="Thank you for shopping with us!", blank=True
+    )
+
+    class Meta:
+        verbose_name_plural = "store settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1  # always the same single row
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
