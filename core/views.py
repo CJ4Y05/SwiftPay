@@ -1,27 +1,43 @@
 import json
 import math
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, DecimalField, F, Q, Sum, Value
+from django.db import transaction
+from django.db.models import Count, DecimalField, F, Prefetch, Q, Sum, Value
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .audit import client_ip, log
 from .forms import CategoryForm, ProductForm, StockForm
-from .models import Category, Payment, Product, Sale, SaleItem, StockMovement, User
+from .models import (
+    AuditLog,
+    Category,
+    Payment,
+    Product,
+    Sale,
+    SaleItem,
+    StockMovement,
+    User,
+    VoidRefund,
+)
 from .permissions import role_required
 from .services import (
     CheckoutError,
+    RequestError,
     StockError,
+    can_approve,
     create_sale,
     receipt_is_valid,
     record_stock_change,
+    request_void_refund,
 )
 
 PLOT_HEIGHT_PX = 200  # height of the bar chart area
@@ -296,7 +312,9 @@ def pay(request):
         return JsonResponse({"error": "Invalid request."}, status=400)
 
     try:
-        sale, change = create_sale(cashier=request.user, cart=cart, payments=payments)
+        sale, change = create_sale(
+            cashier=request.user, cart=cart, payments=payments, ip=client_ip(request)
+        )
     except CheckoutError as e:
         return JsonResponse({"error": str(e)}, status=400)
 
@@ -341,11 +359,41 @@ def product_list(request):
 @role_required(*MANAGE_ROLES)
 def product_form(request, pk=None):
     product = get_object_or_404(Product, pk=pk) if pk else None
+    old_price = product.price if product else None  # read it before the form changes it
     form = ProductForm(
         request.POST if request.method == "POST" else None, instance=product
     )
     if request.method == "POST" and form.is_valid():
-        saved = form.save()
+        changed = form.changed_data
+        with transaction.atomic():
+            saved = form.save()
+            ip = client_ip(request)
+            if pk is None:
+                log(
+                    request.user,
+                    AuditLog.Action.PRODUCT_ADDED,
+                    reference=saved.sku,
+                    details=f"{saved.name}, ₱{saved.price:.2f}",
+                    ip=ip,
+                )
+            else:
+                if "price" in changed:
+                    log(
+                        request.user,
+                        AuditLog.Action.PRICE_CHANGED,
+                        reference=saved.sku,
+                        details=f"₱{old_price:.2f} → ₱{saved.price:.2f}",
+                        ip=ip,
+                    )
+                others = [f for f in changed if f != "price"]
+                if others:
+                    log(
+                        request.user,
+                        AuditLog.Action.PRODUCT_EDITED,
+                        reference=saved.sku,
+                        details="Changed: " + ", ".join(others),
+                        ip=ip,
+                    )
         messages.success(request, f"{saved.name} saved.")
         return redirect("product_list")
     return render(request, "core/product_form.html", {"form": form, "product": product})
@@ -374,7 +422,11 @@ def stock_in(request):
         data = form.cleaned_data
         try:
             record_stock_change(
-                request.user, data["product"].pk, data["reason"], data["quantity"]
+                request.user,
+                data["product"].pk,
+                data["reason"],
+                data["quantity"],
+                ip=client_ip(request),
             )
         except StockError as e:
             form.add_error(None, str(e))
@@ -386,3 +438,151 @@ def stock_in(request):
         "-created_at"
     )[:15]
     return render(request, "core/stock_form.html", {"form": form, "recent": recent})
+
+
+# ---------- Transactions ----------
+
+@login_required
+def transactions(request):
+    user = request.user
+    sees_all = user.is_superuser or user.role != User.Role.CASHIER
+
+    # Cashiers only ever see their own sales. This is enforced here, on the server.
+    base = Sale.objects.select_related("cashier")
+    if not sees_all:
+        base = base.filter(cashier=user)
+
+    day_text = request.GET.get("date", "")
+    status = request.GET.get("status", "")
+    cashier_id = request.GET.get("cashier", "")
+
+    try:
+        day = date.fromisoformat(day_text) if day_text else None
+    except ValueError:
+        day = None
+
+    sales = base
+    if day:
+        sales = sales.filter(created_at__date=day)
+    if status in Sale.Status.values:
+        sales = sales.filter(status=status)
+    if sees_all and cashier_id.isdigit():
+        sales = sales.filter(cashier_id=int(cashier_id))
+
+    waiting = Prefetch(
+        "requests",
+        queryset=VoidRefund.objects.filter(status=VoidRefund.Status.PENDING),
+        to_attr="pending_requests",
+    )
+    sales = list(sales.prefetch_related("payments", waiting).order_by("-created_at")[:100])
+
+    # The receipt on the right: the one clicked, or the newest in the list
+    detail = base.prefetch_related(
+        "items__product", "payments", "requests__requested_by", "requests__decided_by"
+    )
+    selected = None
+    wanted = request.GET.get("sale", "")
+    if wanted.isdigit():
+        selected = detail.filter(pk=int(wanted)).first()
+    if selected is None and sales:
+        selected = detail.filter(pk=sales[0].pk).first()
+
+    show_request_form = False
+    if selected:
+        has_waiting = any(
+            r.status == VoidRefund.Status.PENDING for r in selected.requests.all()
+        )
+        may_request = user.is_superuser or user.role != User.Role.AUDITOR
+        show_request_form = (
+            may_request
+            and selected.status == Sale.Status.COMPLETED
+            and not has_waiting
+        )
+
+    # Requests waiting for a decision (cashiers see only their own)
+    pending = (
+        VoidRefund.objects.filter(status=VoidRefund.Status.PENDING)
+        .select_related("sale", "requested_by")
+        .order_by("created_at")
+    )
+    if not sees_all:
+        pending = pending.filter(requested_by=user)
+
+    # Keep the filters when a receipt is clicked
+    keep = request.GET.copy()
+    keep.pop("sale", None)
+
+    context = {
+        "sales": sales,
+        "selected": selected,
+        "receipt_ok": receipt_is_valid(selected) if selected else None,
+        "show_request_form": show_request_form,
+        "pending": list(pending[:20]),
+        "is_approver": can_approve(user),
+        "day": day.isoformat() if day else "",
+        "status": status,
+        "cashier_id": cashier_id,
+        "status_choices": Sale.Status.choices,
+        "cashiers": (
+            User.objects.filter(sales__isnull=False).distinct().order_by("username")
+            if sees_all
+            else []
+        ),
+        "sees_all": sees_all,
+        "keep_qs": keep.urlencode(),
+    }
+    return render(request, "core/transactions.html", context)
+# ---------- Audit log ----------
+
+@login_required
+@role_required(User.Role.ADMIN, User.Role.AUDITOR)
+def audit_log(request):
+    entries = AuditLog.objects.all()
+
+    action = request.GET.get("action", "")
+    who = request.GET.get("user", "").strip()
+    day_text = request.GET.get("date", "")
+    try:
+        day = date.fromisoformat(day_text) if day_text else None
+    except ValueError:
+        day = None
+
+    if action in AuditLog.Action.values:
+        entries = entries.filter(action=action)
+    if who:
+        entries = entries.filter(Q(username__icontains=who) | Q(reference__icontains=who))
+    if day:
+        entries = entries.filter(created_at__date=day)
+
+    context = {
+        "entries": entries[:200],
+        "action": action,
+        "who": who,
+        "day": day.isoformat() if day else "",
+        "action_choices": AuditLog.Action.choices,
+    }
+    return render(request, "core/audit_log.html", context)
+
+@login_required
+@role_required(User.Role.ADMIN, User.Role.MANAGER, User.Role.CASHIER)
+@require_POST
+def void_refund_request(request, pk):
+    user = request.user
+    visible = Sale.objects.all()
+    if not user.is_superuser and user.role == User.Role.CASHIER:
+        visible = visible.filter(cashier=user)  # cashiers can only touch their own sales
+    sale = get_object_or_404(visible, pk=pk)
+
+    try:
+        request_void_refund(
+            user,
+            sale,
+            request.POST.get("kind", ""),
+            request.POST.get("reason", ""),
+            ip=client_ip(request),
+        )
+    except RequestError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "Sent for approval. A manager or admin must approve it.")
+    return redirect(f"{reverse('transactions')}?sale={sale.pk}")

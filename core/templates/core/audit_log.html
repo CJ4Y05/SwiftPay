@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Audit Log · SwiftPay{% endblock %}
+
+{% block page_title %}Audit Log{% endblock %}
+{% block page_subtitle %}Who did what, and when{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form method="get" class="row tight">
+    <label class="lbl filter-field">Date
+      <input class="inp" type="date" name="date" value="{{ day }}">
+    </label>
+    <label class="lbl filter-field">Action
+      <select class="inp" name="action">
+        <option value="">All actions</option>
+        {% for value, label in action_choices %}
+        <option value="{{ value }}" {% if action == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="lbl filter-field">User or reference
+      <input class="inp" type="search" name="user" value="{{ who }}" placeholder="e.g. cashier1 or SP-000002">
+    </label>
+    <div class="filter-actions">
+      <button type="submit" class="btn">Filter</button>
+      <a class="btn light" href="{% url 'audit_log' %}">Reset</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Audit Log</h2>
+  <span class="muted">The latest 200 entries. Entries cannot be edited or deleted.</span>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>User</th>
+          <th>Action</th>
+          <th>Reference</th>
+          <th>Details</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td>{{ e.created_at|date:"M j, g:i:s A" }}</td>
+          <td>{{ e.username|default:"—" }}</td>
+          <td>
+            <span class="chip {% if e.action == 'login_failed' or e.action == 'sale_voided' %}red{% elif e.action == 'price_changed' or e.action == 'stock_changed' %}yellow{% elif e.action == 'login' or e.action == 'logout' %}gray{% endif %}">{{ e.get_action_display }}</span>
+          </td>
+          <td>{{ e.reference|default:"—" }}</td>
+          <td>{{ e.details|default:"—" }}</td>
+          <td>{{ e.ip|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">No entries match.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

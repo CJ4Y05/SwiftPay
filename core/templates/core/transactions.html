@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}Transactions · SwiftPay{% endblock %}
+
+{% block page_title %}Transactions{% endblock %}
+{% block page_subtitle %}Receipts, voids, and refunds{% endblock %}
+
+{% block content %}
+{% include "includes/messages.html" %}
+
+<section class="card">
+  <form method="get" class="row tight">
+    <label class="lbl filter-field">Date
+      <input class="inp" type="date" name="date" value="{{ day }}">
+    </label>
+
+    {% if sees_all %}
+    <label class="lbl filter-field">Cashier
+      <select class="inp" name="cashier">
+        <option value="">All cashiers</option>
+        {% for c in cashiers %}
+        <option value="{{ c.pk }}" {% if cashier_id == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.username }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+
+    <label class="lbl filter-field">Status
+      <select class="inp" name="status">
+        <option value="">All</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button type="submit" class="btn">Filter</button>
+      <a class="btn light" href="{% url 'transactions' %}">Reset</a>
+    </div>
+  </form>
+</section>
+
+<div class="row">
+
+  <section class="card col-wide">
+    <h2>Recent Transactions</h2>
+    <span class="muted">Showing up to the latest 100{% if not sees_all %} of your own sales{% endif %}</span>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Receipt</th>
+            <th>Time</th>
+            <th>Cashier</th>
+            <th>Payment</th>
+            <th>Total</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in sales %}
+          <tr {% if selected and s.pk == selected.pk %}class="selected"{% endif %}>
+            <td><a class="receipt-link" href="?{{ keep_qs }}{% if keep_qs %}&amp;{% endif %}sale={{ s.pk }}">{{ s.receipt_no }}</a></td>
+            <td>{{ s.created_at|date:"M j, g:i A" }}</td>
+            <td>{{ s.cashier.username }}</td>
+            <td>{% for p in s.payments.all %}{{ p.get_method_display }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+            <td>₱{{ s.total|floatformat:"2g" }}</td>
+            <td>
+              {% if s.pending_requests %}
+                <span class="chip yellow">{{ s.pending_requests.0.get_kind_display }} pending</span>
+              {% else %}
+                <span class="chip {% if s.status == 'voided' %}red{% elif s.status == 'refunded' %}yellow{% endif %}">{{ s.get_status_display }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6">No transactions found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="col-narrow stack">
+    {% if selected %}
+    <section class="card">
+      <h2>Receipt {{ selected.receipt_no }}</h2>
+      <span class="muted">{{ selected.created_at|date:"M j, Y · g:i A" }} · {{ selected.cashier.username }}</span>
+      <span class="chip {% if selected.status == 'voided' %}red{% elif selected.status == 'refunded' %}yellow{% endif %}">{{ selected.get_status_display }}</span>
+
+      {% for i in selected.items.all %}
+      <div class="ln"><span>{{ i.product.name }} × {{ i.quantity }}</span><span>₱{{ i.line_total|floatformat:"2g" }}</span></div>
+      {% endfor %}
+
+      <hr class="rule">
+      <div class="ln"><span>Subtotal</span><span>₱{{ selected.subtotal|floatformat:"2g" }}</span></div>
+      {% if selected.discount %}
+      <div class="ln"><span>Discount</span><span>−₱{{ selected.discount|floatformat:"2g" }}</span></div>
+      {% endif %}
+      <div class="ln"><span>VAT 12% (included)</span><span>₱{{ selected.vat|floatformat:"2g" }}</span></div>
+      <div class="ln"><b>Total</b><b>₱{{ selected.total|floatformat:"2g" }}</b></div>
+
+      <hr class="rule">
+      {% for p in selected.payments.all %}
+      <div class="ln"><span>Paid by {{ p.get_method_display }}</span><span>₱{{ p.amount|floatformat:"2g" }}</span></div>
+      {% endfor %}
+
+      <hr class="rule">
+      <span class="muted">Integrity hash</span>
+      <span class="hash">{{ selected.receipt_hash }}</span>
+      {% if receipt_ok %}
+      <span class="chip">Verified: matches its fingerprint</span>
+      {% else %}
+      <span class="chip red">Mismatch: this receipt was changed</span>
+      {% endif %}
+
+      {% if selected.requests.all %}
+      <hr class="rule">
+      <h3>Void and refund history</h3>
+      {% for r in selected.requests.all %}
+      <div class="tile">
+        <b>{{ r.get_kind_display }} · {{ r.get_status_display }}</b>
+        <span class="muted">Reason: {{ r.reason }}</span>
+        <span class="muted">Requested by {{ r.requested_by.username }}{% if r.decided_by %} · decided by {{ r.decided_by.username }}{% endif %}</span>
+      </div>
+      {% endfor %}
+      {% endif %}
+
+      {% if show_request_form %}
+      <hr class="rule">
+      <form method="post" action="{% url 'void_refund_request' selected.pk %}" class="stack">
+        {% csrf_token %}
+        <h3>Request a void or refund</h3>
+        <label class="lbl">Type
+          <select class="inp" name="kind">
+            <option value="void">Void (cancel the sale)</option>
+            <option value="refund">Refund (money back)</option>
+          </select>
+        </label>
+        <label class="lbl">Reason
+          <input class="inp" type="text" name="reason" maxlength="300" required>
+        </label>
+        <button type="submit" class="btn light">Send for approval</button>
+      </form>
+      {% endif %}
+    </section>
+    {% else %}
+    <section class="card">
+      <h2>Receipt</h2>
+      <span class="muted">Pick a transaction to see its receipt.</span>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>Pending Approval</h2>
+      {% for r in pending %}
+      <div class="tile">
+        <b>{{ r.get_kind_display }} for {{ r.sale.receipt_no }}</b>
+        <span class="muted">Reason: {{ r.reason }}</span>
+        <span class="muted">Requested by {{ r.requested_by.username }} · {{ r.created_at|date:"M j, g:i A" }}</span>
+      </div>
+      {% empty %}
+      <span class="muted">Nothing waiting for approval.</span>
+      {% endfor %}
+    </section>
+  </div>
+
+</div>
+{% endblock %}

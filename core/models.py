@@ -16,6 +16,9 @@ class User(AbstractUser):
         default=Role.CASHIER,
     )
 
+    pin_hash = models.CharField(max_length=128, blank=True)
+    
+
     def __str__(self):
         return f"{self.username} ({self.role})"
 
@@ -140,3 +143,109 @@ class Payment(models.Model):
 
     def __str__(self):
         return f"{self.get_method_display()} ₱{self.amount}"
+    
+class AuditQuerySet(models.QuerySet):
+    """Blocks bulk edits and deletes, so the log can only grow."""
+
+    def update(self, **kwargs):
+        raise PermissionError("The audit log cannot be edited.")
+
+    def delete(self):
+        raise PermissionError("The audit log cannot be deleted.")
+
+
+class AuditLog(models.Model):
+    class Action(models.TextChoices):
+        LOGIN = "login", "Signed in"
+        LOGIN_FAILED = "login_failed", "Failed sign-in"
+        LOGOUT = "logout", "Signed out"
+        SALE_COMPLETED = "sale_completed", "Sale completed"
+        SALE_VOIDED = "sale_voided", "Sale voided"
+        SALE_REFUNDED = "sale_refunded", "Sale refunded"
+        VOID_REQUESTED = "void_requested", "Void requested"
+        REFUND_REQUESTED = "refund_requested", "Refund requested"
+        REQUEST_REJECTED = "request_rejected", "Request rejected"
+        PIN_CHANGED = "pin_changed", "Approval PIN changed"
+        PIN_FAILED = "pin_failed", "Wrong approval PIN"
+        PRODUCT_ADDED = "product_added", "Product added"
+        PRODUCT_EDITED = "product_edited", "Product edited"
+        PRICE_CHANGED = "price_changed", "Price changed"
+        STOCK_CHANGED = "stock_changed", "Stock changed"
+        USER_ADDED = "user_added", "User added"
+        USER_ROLE_CHANGED = "user_role_changed", "User role updated"
+        SETTINGS_CHANGED = "settings_changed", "Settings changed"
+
+    # Empty for a failed sign-in by someone who isn't a user
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="audit_entries",
+    )
+    username = models.CharField(max_length=150, blank=True)  # kept even if the user changes
+    action = models.CharField(max_length=30, choices=Action.choices)
+    reference = models.CharField(max_length=200, blank=True)
+    details = models.CharField(max_length=500, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = AuditQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise PermissionError("The audit log cannot be edited.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The audit log cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} · {self.username or '—'} · {self.action}"
+
+class VoidRefund(models.Model):
+    class Kind(models.TextChoices):
+        VOID = "void", "Void"
+        REFUND = "refund", "Refund"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="requests")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    reason = models.CharField(max_length=300)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requests_made"
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="requests_decided",
+    )
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    restocked = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            # A sale can have only one request waiting at a time
+            models.UniqueConstraint(
+                fields=["sale"],
+                condition=models.Q(status="pending"),
+                name="one_pending_request_per_sale",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} for {self.sale.receipt_no} ({self.status})"

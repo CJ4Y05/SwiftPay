@@ -3,9 +3,19 @@ import hmac
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
-from .models import Payment, Product, Sale, SaleItem, StockMovement
+from .audit import log
+from .models import (
+    AuditLog,
+    Payment,
+    Product,
+    Sale,
+    SaleItem,
+    StockMovement,
+    User,
+    VoidRefund,
+)
 
 VAT_RATE = Decimal("0.12")  # prices already include VAT
 CENT = Decimal("0.01")
@@ -40,7 +50,7 @@ def receipt_is_valid(sale):
 
 
 @transaction.atomic
-def create_sale(cashier, cart, payments, discount=0):
+def create_sale(cashier, cart, payments, discount=0, ip=None):
     """
     Save one sale. Returns (sale, change).
 
@@ -138,7 +148,19 @@ def create_sale(cashier, cart, payments, discount=0):
     sale.receipt_hash = make_receipt_hash(sale)
     sale.save(update_fields=["receipt_no", "receipt_hash"])
 
+    sale.receipt_hash = make_receipt_hash(sale)
+    sale.save(update_fields=["receipt_no", "receipt_hash"])
+
+    log(
+        cashier,
+        AuditLog.Action.SALE_COMPLETED,
+        reference=sale.receipt_no,
+        details=f"Total ₱{total:,.2f}",
+        ip=ip,
+    )
     return sale, change
+
+    
 
 class StockError(Exception):
     """A stock change was refused. The message is safe to show."""
@@ -149,7 +171,7 @@ REMOVE_REASONS = (StockMovement.Reason.DAMAGED, StockMovement.Reason.EXPIRED)
 
 
 @transaction.atomic
-def record_stock_change(user, product_id, reason, quantity):
+def record_stock_change(user, product_id, reason, quantity, ip=None):
     """Add or remove stock. quantity is always positive; the reason sets the direction."""
     if reason not in ADD_REASONS + REMOVE_REASONS:
         raise StockError("That reason cannot be used here.")
@@ -165,6 +187,56 @@ def record_stock_change(user, product_id, reason, quantity):
     if change < 0 and product.stock < quantity:
         raise StockError(f"Only {product.stock} in stock. Cannot remove {quantity}.")
 
-    return StockMovement.objects.create(
+    movement = StockMovement.objects.create(
         product=product, quantity=change, reason=reason, user=user
     )
+    log(
+        user,
+        AuditLog.Action.STOCK_CHANGED,
+        reference=product.sku,
+        details=f"{change:+d} ({movement.get_reason_display()})",
+        ip=ip,
+    )
+    return movement
+
+# ---------- Voids and refunds ----------
+
+class RequestError(Exception):
+    """A void or refund request could not be processed. The message is safe to show."""
+
+
+APPROVER_ROLES = (User.Role.ADMIN, User.Role.MANAGER)
+
+
+def can_approve(user):
+    return user.is_superuser or user.role in APPROVER_ROLES
+
+
+@transaction.atomic
+def request_void_refund(user, sale, kind, reason, ip=None):
+    """A cashier (or manager or admin) asks for a void or refund. A manager decides later."""
+    reason = (reason or "").strip()
+    if kind not in VoidRefund.Kind.values:
+        raise RequestError("Choose void or refund.")
+    if len(reason) < 3:
+        raise RequestError("Please give a reason.")
+
+    sale = Sale.objects.select_for_update().get(pk=sale.pk)
+    if sale.status != Sale.Status.COMPLETED:
+        raise RequestError("Only completed sales can be voided or refunded.")
+
+    try:
+        with transaction.atomic():
+            req = VoidRefund.objects.create(
+                sale=sale, kind=kind, reason=reason[:300], requested_by=user
+            )
+    except IntegrityError:
+        raise RequestError("This sale already has a request waiting for approval.")
+
+    action = (
+        AuditLog.Action.VOID_REQUESTED
+        if kind == VoidRefund.Kind.VOID
+        else AuditLog.Action.REFUND_REQUESTED
+    )
+    log(user, action, reference=sale.receipt_no, details=reason[:300], ip=ip)
+    return req
