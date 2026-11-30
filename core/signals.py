@@ -7,11 +7,17 @@ from django.dispatch import receiver
 
 from .audit import client_ip, log
 from .models import AuditLog
+from django.contrib import messages
 
 
 @receiver(user_logged_in)
 def on_login(sender, request, user, **kwargs):
     log(user, AuditLog.Action.LOGIN, ip=client_ip(request))
+    if request is not None:
+        name = user.get_full_name() or user.username
+        messages.success(
+            request, f"Welcome back, {name}.", extra_tags="popup", fail_silently=True
+        )
 
 
 @receiver(user_logged_out)

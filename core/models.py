@@ -158,6 +158,7 @@ class AuditLog(models.Model):
     class Action(models.TextChoices):
         LOGIN = "login", "Signed in"
         LOGIN_FAILED = "login_failed", "Failed sign-in"
+        LOGIN_LOCKED = "login_locked", "Sign-in locked"
         LOGOUT = "logout", "Signed out"
         SALE_COMPLETED = "sale_completed", "Sale completed"
         SALE_VOIDED = "sale_voided", "Sale voided"

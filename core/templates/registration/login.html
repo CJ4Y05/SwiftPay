@@ -1,13 +1,53 @@
 {% extends "base.html" %}
+{% load static %}
+
 
 {% block title %}Sign in · SwiftPay{% endblock %}
 
 {% block layout %}
+<link rel="stylesheet" href="{% static 'css/public.css' %}">
+<style>
+
+  /* Logo: centered in the green panel */
+  .login-home { display: block; width: min(440px, 82%); margin: 0 auto; }
+  .login-wordmark { display: block; width: 100%; height: auto; margin: 0 auto; }
+
+  /* Remove the grey frame around username/password */
+  fieldset.login-fields {
+    border: 0; padding: 0; margin: 0; min-width: 0;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  fieldset.login-fields:disabled { opacity: .55; }
+
+  /* Lock timer box */
+  .lock-box {
+    display: flex; align-items: center; gap: 14px;
+    background: #FFF6DB; border: 1px solid #F0D98A;
+    border-radius: 16px; padding: 14px 16px; margin-bottom: 14px;
+  }
+  .lock-box[hidden] { display: none; }
+  .lock-count {
+    flex: none; width: 52px; height: 52px; border-radius: 50%;
+    background: #fff; border: 3px solid #E0B100; color: #6B5300;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 800;
+  }
+  .lock-box strong { display: block; font-size: 14px; color: #4A3A00; }
+  .lock-box span { font-size: 13px; color: #6B5300; }
+
+  /* Sign in button: full width */
+  form button[type="submit"] { width: 100%; }
+</style>
+
 <div class="login">
   <div class="login-brand">
-    <strong>SwiftPay</strong>
-    <span class="tagline">Fast checkout, live sales monitoring, and secure records for your store.</span>
-    <span class="features">Works offline · Role-based access · Tamper-evident receipts</span>
+    <a href="{% url 'landing' %}" class="login-home" aria-label="SwiftPay home">
+      <img src="{% static 'img/swiftpay-logo-on-dark.svg' %}" alt="SwiftPay" class="login-wordmark">
+    </a>
+    <div class="login-brand-text">
+      <span class="tagline">Fast checkout, live sales monitoring, and secure records for your store.</span>
+      <span class="features">Role-based access · Tamper-evident receipts</span>
+    </div>
   </div>
 
   <div class="login-panel">
@@ -16,20 +56,132 @@
       <h2>Sign in</h2>
       <span class="muted">Use your assigned SwiftPay account.</span>
 
-      {% if form.errors %}
-      <div class="form-error">Wrong username or password. Please try again.</div>
+      {% if locked_seconds %}
+      <div class="lock-box" id="lock-box" data-seconds="{{ locked_seconds }}" role="alert">
+        <div class="lock-count" id="lock-count">{{ locked_seconds }}</div>
+        <div>
+          <strong>Too many wrong attempts</strong>
+          <span>Try again in <b id="lock-left">{{ locked_seconds }}</b> seconds.</span>
+        </div>
+      </div>
+      {% elif form.errors %}
+      <div class="form-error">Wrong username or password. Please try again.{% if attempts_left %} {{ attempts_left }} {% if attempts_left == 1 %}try{% else %}tries{% endif %} left.{% endif %}</div>
       {% endif %}
 
-      <label class="lbl">Username
-        <input class="inp" type="text" name="username" autocomplete="username" required autofocus>
-      </label>
-      <label class="lbl">Password
-        <input class="inp" type="password" name="password" autocomplete="current-password" required>
-      </label>
+      <fieldset class="login-fields" id="login-fields" {% if locked_seconds %}disabled{% endif %}>
+        <label class="lbl">Username
+          <input class="inp" type="text" name="username" autocomplete="username" required {% if not locked_seconds %}autofocus{% endif %}>
+        </label>
 
-      <input type="hidden" name="next" value="{{ next }}">
-      <button type="submit" class="btn">Sign in</button>
+        <div class="lbl">
+          <label for="password">Password</label>
+          <div class="pw-field">
+            <input class="inp" type="password" name="password" id="password" autocomplete="current-password" required>
+            <button type="button" class="pw-toggle" id="pw-toggle" aria-label="Show password" aria-pressed="false">
+              <svg class="icon eye-on" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg class="icon eye-off" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-6.4 0-10-7-10-7a17.6 17.6 0 0 1 4.1-5M9.9 5.2A9.5 9.5 0 0 1 12 5c6.4 0 10 7 10 7a17.7 17.7 0 0 1-2.2 3.2M3 3l18 18"></path><path d="M10 10a3 3 0 0 0 4 4"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="btn">Sign in</button>
+      </fieldset>
+
+      <a class="login-back" href="{% url 'landing' %}">← Back to home</a>
     </form>
   </div>
 </div>
+
+<dialog class="modal" id="login-dialog" aria-labelledby="login-title">
+  <div class="modal-box center login-box">
+    <div class="login-mark" aria-hidden="true">
+      <div class="login-ring"></div>
+      <div class="login-logo">
+        <svg viewBox="-8 -8 90.5 90" width="40" height="40">
+          <defs>
+            <clipPath id="sp-top"><rect x="-100" y="-100" width="400" height="160"/></clipPath>
+            <clipPath id="sp-bot"><rect x="-100" y="66" width="400" height="300"/></clipPath>
+          </defs>
+          <g transform="translate(-8 -11) skewX(-8)" fill="none" stroke-width="14" stroke-linejoin="round">
+            <path stroke="#fff" clip-path="url(#sp-top)" d="M84 18 H42 Q27 18 27 33 Q27 48 42 48 H62 Q77 48 77 63 Q77 78 62 78 H20"/>
+            <path stroke="#3DDC91" clip-path="url(#sp-bot)" d="M84 18 H42 Q27 18 27 33 Q27 48 42 48 H62 Q77 48 77 63 Q77 78 62 78 H20"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <h2 id="login-title">Logging in…</h2>
+    <p>Signing you in to SwiftPay. This will only take a moment.</p>
+    <div class="login-bar" aria-hidden="true"><span></span></div>
+  </div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.querySelector(".login-card");
+  var dialog = document.getElementById("login-dialog");
+  var pw = document.getElementById("password");
+  var pwBtn = document.getElementById("pw-toggle");
+  if (!form || !dialog) return;
+  var sending = false;
+
+  // Countdown while the page is locked
+  var lockBox = document.getElementById("lock-box");
+  if (lockBox) {
+    var left = parseInt(lockBox.dataset.seconds, 10);
+    var fields = document.getElementById("login-fields");
+    var bigNumber = document.getElementById("lock-count");
+    var smallNumber = document.getElementById("lock-left");
+    var timer = setInterval(function () {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(timer);
+        lockBox.hidden = true;
+        fields.disabled = false;
+        var user = form.querySelector('input[name="username"]');
+        if (user) user.focus();
+        return;
+      }
+      bigNumber.textContent = left;
+      smallNumber.textContent = left;
+    }, 1000);
+  }
+
+  // Show or hide the password
+  if (pw && pwBtn) {
+    pwBtn.addEventListener("click", function () {
+      var show = pw.type === "password";
+      pw.type = show ? "text" : "password";
+      pwBtn.setAttribute("aria-pressed", show ? "true" : "false");
+      pwBtn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      pwBtn.querySelector(".eye-on").hidden = show;
+      pwBtn.querySelector(".eye-off").hidden = !show;
+      pw.focus();
+    });
+  }
+
+  // Esc must not close the pop-up while signing in
+  dialog.addEventListener("cancel", function (e) { e.preventDefault(); });
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (sending) return;
+    sending = true;
+    if (pw) pw.type = "password"; // never leave it visible while submitting
+    dialog.showModal();
+    // A short pause so the pop-up is actually seen before the page changes
+    setTimeout(function () { form.submit(); }, 800);
+  });
+
+  // If the browser's Back button brings this page back, don't leave the pop-up stuck
+  window.addEventListener("pageshow", function (e) {
+    if (e.persisted) {
+      sending = false;
+      if (dialog.open) dialog.close();
+    }
+  });
+})();
+</script>
 {% endblock %}

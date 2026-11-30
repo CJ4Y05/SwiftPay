@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SwiftPay{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/swiftpay-icon.svg' %}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -17,10 +18,7 @@
 
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-icon">
-        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"></path></svg>
-      </div>
-      <strong>SwiftPay</strong>
+      <img src="{% static 'img/swiftpay-logo-on-light.svg' %}" alt="SwiftPay" class="brand-logo">
     </div>
 
         <nav class="nav" aria-label="Main">
@@ -101,15 +99,7 @@
       {% endif %}
     </nav>
 
-    <div class="offline">
-      <div class="offline-icon">
-        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a10 10 0 0 1 14 0M8 15a6 6 0 0 1 8 0M12 19h.01"></path></svg>
-      </div>
-      <strong>Offline Mode</strong>
-      <p>Sales are saved on this terminal and sync when the connection returns.</p>
-      <span class="status">Online · 0 sales queued</span>
-      <button type="button">Sync Now</button>
-    </div>
+
   </aside>
 
   <main class="main">
@@ -118,26 +108,20 @@
         <h1>{% block page_title %}SwiftPay{% endblock %}</h1>
         <span class="subtitle">{% block page_subtitle %}{% now "l, F jS Y" %}{% endblock %}</span>
       </div>
-      <div class="topbar-actions">
-        <button type="button" class="icon-btn" aria-label="Search">
-          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
-        </button>
-        <button type="button" class="icon-btn" aria-label="Alerts">
-          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"></path></svg>
-        </button>
+            <div class="topbar-actions">
         {% if user.is_authenticated %}
         <div class="user-chip">
-            <div class="avatar">{{ user.username|first|upper }}</div>
-            <div class="user-text">
-                <strong>{{ user.get_full_name|default:user.username }}</strong>
-                <span>{{ user.get_role_display }}</span>
-            </div>
+          <div class="avatar">{{ user.username|first|upper }}</div>
+          <div class="user-text">
+            <strong>{{ user.get_full_name|default:user.username }}</strong>
+            <span>{{ user.get_role_display }}</span>
+          </div>
         </div>
-        <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button type="submit" class="icon-btn" aria-label="Sign out" title="Sign out">
-                <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg>
-            </button>
+        <form method="post" action="{% url 'logout' %}" id="signout-form">
+          {% csrf_token %}
+          <button type="button" class="icon-btn" id="signout-btn" aria-label="Sign out" title="Sign out">
+            <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg>
+          </button>
         </form>
         {% endif %}
       </div>
@@ -146,7 +130,38 @@
     {% block content %}{% endblock %}
   </main>
 
+  
+
 </div>
+
+<dialog class="modal" id="signout-dialog" aria-labelledby="signout-title">
+  <div class="modal-box center">
+    <div class="modal-icon" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+        <polygon points="8.6,3 15.4,3 21,8.6 21,15.4 15.4,21 8.6,21 3,15.4 3,8.6"></polygon>
+        <line x1="12" y1="11" x2="12" y2="16.2"></line>
+        <circle cx="12" cy="7.9" r=".6" fill="currentColor"></circle>
+      </svg>
+    </div>
+    <h2 id="signout-title">Sign out?</h2>
+    <p>Are you sure you want to sign out?<br>You will need to sign in again.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="signout-cancel">Cancel</button>
+      <button type="submit" class="btn btn-danger" form="signout-form">Sign out</button>
+    </div>
+  </div>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("signout-dialog");
+  var openBtn = document.getElementById("signout-btn");
+  if (!dialog || !openBtn) return;
+  openBtn.addEventListener("click", function () { dialog.showModal(); });
+  document.getElementById("signout-cancel").addEventListener("click", function () { dialog.close(); });
+  dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
+})();
+</script>
+
 {% endblock %}
 
 {% block scripts %}{% endblock %}

@@ -14,7 +14,10 @@
     <div class="card-head">
       <h2>All Products</h2>
       {% if can_edit %}
-      <a class="btn" href="{% url 'product_add' %}">Add Product</a>
+      <div class="btn-group">
+        <button type="button" class="btn light" id="category-open">Add Category</button>
+        <a class="btn" href="{% url 'product_add' %}">Add Product</a>
+      </div>
       {% endif %}
     </div>
 
@@ -69,16 +72,46 @@
     <span class="muted">No categories yet. Add one before adding products.</span>
     {% endfor %}
 
-    {% if can_edit %}
-    <form method="post" action="{% url 'category_add' %}" class="stack">
-      {% csrf_token %}
-      <label class="lbl">New category
-        <input class="inp" type="text" name="name" maxlength="100" required>
-      </label>
-      <button type="submit" class="btn">Add Category</button>
-    </form>
-    {% endif %}
+    
   </section>
 
 </div>
+
+{% if can_edit %}
+<dialog class="modal" id="category-dialog" aria-labelledby="category-title">
+  <form method="post" action="{% url 'category_add' %}" class="modal-box">
+    {% csrf_token %}
+    <h2 id="category-title">Add category</h2>
+    <p class="muted">Categories group your products, like Drinks or Canned Foods.</p>
+    <label class="lbl">Category name
+      <input class="inp" type="text" name="name" id="category-name" maxlength="100" required autocomplete="off">
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="category-cancel">Cancel</button>
+      <button type="submit" class="btn">Add category</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  var dialog = document.getElementById("category-dialog");
+  var input = document.getElementById("category-name");
+  if (!dialog || !input) return;
+
+  document.getElementById("category-open").addEventListener("click", function () {
+    input.value = "";
+    dialog.showModal();
+    input.focus();
+  });
+  document.getElementById("category-cancel").addEventListener("click", function () {
+    dialog.close();
+  });
+  // Clicking the blurred area outside the box closes it
+  dialog.addEventListener("click", function (e) {
+    if (e.target === dialog) dialog.close();
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

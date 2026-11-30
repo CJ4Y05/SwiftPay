@@ -155,7 +155,12 @@
     document.getElementById("done-receipt").textContent = data.receipt_no;
     document.getElementById("done-total").textContent = peso.format(parseFloat(data.total));
     document.getElementById("done-change").textContent = peso.format(parseFloat(data.change));
-    document.getElementById("done-print").href = data.receipt_url;
+    var printLink = document.getElementById("done-print");
+    if (data.receipt_url) {
+      printLink.href = data.receipt_url;
+    } else {
+      printLink.hidden = true;
+    }
   }
 
   function stopBusy() {

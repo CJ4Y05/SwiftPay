@@ -8,32 +8,47 @@
 {% block content %}
 {% include "includes/messages.html" %}
 
-<div class="row">
+<div class="settings-top">
 
-  <section class="card col-narrow">
+  <section class="card">
     <h2>My account</h2>
-    <div class="ln"><span>Username</span><b>{{ user.username }}</b></div>
-    <div class="ln"><span>Role</span><b>{{ user.get_role_display }}</b></div>
+    <div class="profile">
+      <div class="avatar big">{{ user.username|first|upper }}</div>
+      <div class="profile-name">
+        <strong>{{ user.get_full_name|default:user.username }}</strong>
+        <span class="chip">{{ user.get_role_display }}</span>
+      </div>
+    </div>
+    <div class="info-rows">
+      <div class="ln"><span class="muted">Username</span><b>{{ user.username }}</b></div>
+      <div class="ln"><span class="muted">Member since</span><b>{{ user.date_joined|date:"M j, Y" }}</b></div>
+      <div class="ln"><span class="muted">Last sign-in</span><b>{{ user.last_login|date:"M j, g:i A"|default:"—" }}</b></div>
+      {% if is_approver %}
+      <div class="ln"><span class="muted">Approval PIN</span><b>{% if has_pin %}Set{% else %}Not set{% endif %}</b></div>
+      {% endif %}
+    </div>
   </section>
 
   {% if is_approver %}
-  <section class="card col-wide">
+  <section class="card">
     <h2>Approval PIN</h2>
     <span class="muted">
       You need this PIN to approve voids and refunds.
       {% if has_pin %}A PIN is set. Saving a new one replaces it.{% else %}You have not set one yet.{% endif %}
     </span>
 
-    <form method="post" class="stack form-card">
+    <form method="post" class="settings-form">
       {% csrf_token %}
       <input type="hidden" name="form" value="pin">
-      {% for field in pin_form %}
-      <div class="field">
-        <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+      <div class="fields-3">
+        {% for field in pin_form %}
+        <div class="field">
+          <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        {% endfor %}
       </div>
-      {% endfor %}
       <button type="submit" class="btn">Save PIN</button>
     </form>
   </section>
@@ -46,16 +61,18 @@
   <h2>Store details</h2>
   <span class="muted">Printed at the top and bottom of every receipt.</span>
 
-  <form method="post" class="stack form-card">
+  <form method="post" class="settings-form">
     {% csrf_token %}
     <input type="hidden" name="form" value="store">
-    {% for field in store_form %}
-    <div class="field">
-      <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {{ field }}
-      {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+    <div class="fields-4">
+      {% for field in store_form %}
+      <div class="field {% if field.name == 'store_name' or field.name == 'address' or field.name == 'receipt_footer' %}span-2{% endif %}">
+        <label class="lbl" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+      </div>
+      {% endfor %}
     </div>
-    {% endfor %}
     <button type="submit" class="btn">Save store details</button>
   </form>
 </section>

@@ -3,7 +3,10 @@ import math
 from datetime import date, timedelta
 from decimal import Decimal
 from django.contrib.auth.hashers import make_password
-
+from django.urls import reverse
+import time
+from django.contrib.auth.views import LoginView
+from django.core.cache import cache
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -861,3 +864,130 @@ def receipt(request, pk):
         "core/receipt.html",
         {"sale": sale, "store": StoreSettings.load(), "is_copy": is_copy},
     )
+
+@login_required
+@require_POST
+def pay(request):
+    # Auditors can only read. The server checks this, not just the page.
+    if request.user.role == User.Role.AUDITOR:
+        return JsonResponse({"error": "Your role cannot make sales."}, status=403)
+
+    try:
+        data = json.loads(request.body)
+        cart, payments = data["cart"], data["payments"]
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"error": "Invalid request."}, status=400)
+
+    if not (
+        isinstance(cart, list)
+        and isinstance(payments, list)
+        and all(isinstance(x, dict) for x in cart + payments)
+    ):
+        return JsonResponse({"error": "Invalid request."}, status=400)
+
+    try:
+        sale, change = create_sale(
+            cashier=request.user, cart=cart, payments=payments, ip=client_ip(request)
+        )
+    except CheckoutError as e:
+        return JsonResponse({"error": str(e)}, status=400)
+
+    return JsonResponse(
+        {
+            "receipt_no": sale.receipt_no,
+            "receipt_url": reverse("receipt", args=[sale.pk]),
+            "total": str(sale.total),
+            "change": str(change),
+        }
+    )
+
+# ---------- Public landing page ----------
+
+def landing(request):
+    """The public front page. Signed-in people go straight to their home page."""
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    return render(
+        request,
+        "core/landing.html",
+        {"store": StoreSettings.objects.filter(pk=1).first()},
+    )
+
+# ---------- Sign-in lock ----------
+
+LOGIN_MAX_FAILURES = 5     # wrong tries in a row
+LOGIN_LOCK_SECONDS = 10    # how long the sign-in page stays locked
+
+
+def now_ts():
+    return time.time()
+
+
+def _lock_key(ip):
+    return f"login-lock:{ip}"
+
+
+def _fail_key(ip):
+    return f"login-fails:{ip}"
+
+
+def login_lock_remaining(ip):
+    """Whole seconds left on this visitor's lock, or 0."""
+    until = cache.get(_lock_key(ip))
+    if not until:
+        return 0
+    return max(0, math.ceil(until - now_ts()))
+
+
+class ThrottledLoginView(LoginView):
+    """Django's sign-in page, with a short lock after too many wrong tries."""
+
+    def visitor(self):
+        return client_ip(self.request) or "unknown"
+
+    def post(self, request, *args, **kwargs):
+        remaining = login_lock_remaining(self.visitor())
+        if remaining:
+            # Locked: the password is not even checked
+            form = self.get_form_class()(request=request)
+            response = self.render_to_response(self.get_context_data(form=form))
+            response.status_code = 429
+            response["Retry-After"] = str(remaining)
+            return response
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        cache.delete(_fail_key(self.visitor()))
+        return super().form_valid(form)
+
+    def form_invalid(self, form):
+        ip = self.visitor()
+        fails = cache.get(_fail_key(ip), 0) + 1
+        if fails >= LOGIN_MAX_FAILURES:
+            cache.set(
+                _lock_key(ip),
+                now_ts() + LOGIN_LOCK_SECONDS,
+                timeout=LOGIN_LOCK_SECONDS + 2,
+            )
+            cache.delete(_fail_key(ip))
+            log(
+                None,
+                AuditLog.Action.LOGIN_LOCKED,
+                reference=form.data.get("username", "")[:150],
+                details=f"{LOGIN_MAX_FAILURES} wrong tries, locked for {LOGIN_LOCK_SECONDS} seconds",
+                ip=ip,
+            )
+        else:
+            cache.set(_fail_key(ip), fails, timeout=600)  # forget old mistakes after 10 minutes
+        return super().form_invalid(form)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        ip = self.visitor()
+        remaining = login_lock_remaining(ip)
+        fails = cache.get(_fail_key(ip), 0)
+        context["locked_seconds"] = remaining
+        context["attempts_left"] = (
+            LOGIN_MAX_FAILURES - fails if (fails and not remaining) else 0
+        )
+        return context
