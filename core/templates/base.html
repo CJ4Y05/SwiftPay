@@ -14,9 +14,66 @@
 <body>
 
 {% block layout %}
+<style>
+  /* Burger sits inside the topbar, next to the page title */
+  .topbar-title { display: flex; align-items: center; gap: 14px; min-width: 0; }
+
+  #sb-toggle {
+    flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: #fff; color: #0B3D22; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    transition: background .15s ease, transform .15s ease;
+  }
+  #sb-toggle:hover { background: #EEF5F0; }
+  #sb-toggle:active { transform: scale(.94); }
+  #sb-toggle:focus-visible { outline: 2px solid #0B3D22; outline-offset: 2px; }
+
+  #sb-toggle span {
+    display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor;
+    transition: transform .2s ease, opacity .2s ease, width .2s ease;
+  }
+  /* Open sidebar: bars shorten into a "close-left" arrow hint */
+  body:not(.sb-collapsed) #sb-toggle span:nth-child(1) { width: 12px; transform: translate(-3px, 1px) rotate(-35deg); }
+  body:not(.sb-collapsed) #sb-toggle span:nth-child(3) { width: 12px; transform: translate(-3px, -1px) rotate(35deg); }
+
+  /* Collapsed: the sidebar shrinks to nothing and fades out, main takes the full width */
+  .sidebar { overflow: hidden; }
+  .sidebar > * { min-width: 204px; }          /* 240px minus side padding: content keeps its shape while sliding */
+  .sidebar .nav a { white-space: nowrap; }
+
+  body.sb-collapsed .sidebar {
+    flex-basis: 0; padding-left: 0; padding-right: 0;
+    margin-right: -20px;                      /* cancels the .app gap so main sits flush */
+    opacity: 0; visibility: hidden;
+  }
+
+  /* Transitions only after the first click, so a saved "collapsed" state doesn't animate on page load */
+  body.sb-anim .sidebar {
+    transition: flex-basis .3s ease, padding .3s ease, margin .3s ease,
+                opacity .2s ease, visibility 0s linear 0s;
+  }
+  body.sb-anim.sb-collapsed .sidebar {
+    transition: flex-basis .3s ease, padding .3s ease, margin .3s ease,
+                opacity .2s ease, visibility 0s linear .3s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    body.sb-anim .sidebar, body.sb-anim.sb-collapsed .sidebar { transition: none; }
+  }
+
+  /* On small screens the sidebar is a horizontal strip; the toggle isn't needed */
+  @media (max-width: 900px) {
+    #sb-toggle { display: none; }
+    .sidebar > * { min-width: 0; }
+    body.sb-collapsed .sidebar {
+      flex-basis: auto; padding: 10px; margin-right: 0; opacity: 1; visibility: visible;
+    }
+  }
+</style>
+
 <div class="app">
 
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="brand">
       <img src="{% static 'img/swiftpay-logo-on-light.svg' %}" alt="SwiftPay" class="brand-logo">
     </div>
@@ -104,9 +161,14 @@
 
   <main class="main">
     <header class="topbar">
-      <div>
-        <h1>{% block page_title %}SwiftPay{% endblock %}</h1>
-        <span class="subtitle">{% block page_subtitle %}{% now "l, F jS Y" %}{% endblock %}</span>
+      <div class="topbar-title">
+        <button type="button" id="sb-toggle" aria-label="Toggle menu" title="Toggle menu" aria-controls="sidebar">
+          <span></span><span></span><span></span>
+        </button>
+        <div>
+          <h1>{% block page_title %}SwiftPay{% endblock %}</h1>
+          <span class="subtitle">{% block page_subtitle %}{% now "l, F jS Y" %}{% endblock %}</span>
+        </div>
       </div>
             <div class="topbar-actions">
         {% if user.is_authenticated %}
@@ -133,6 +195,22 @@
   
 
 </div>
+
+<script>
+  (function () {
+    var body = document.body, key = "sp-sidebar-collapsed";
+    var btn = document.getElementById("sb-toggle");
+    function sync() { btn.setAttribute("aria-expanded", body.classList.contains("sb-collapsed") ? "false" : "true"); }
+    try { if (localStorage.getItem(key) === "1") body.classList.add("sb-collapsed"); } catch (e) {}
+    sync();
+    btn.addEventListener("click", function () {
+      body.classList.add("sb-anim");
+      var on = body.classList.toggle("sb-collapsed");
+      sync();
+      try { localStorage.setItem(key, on ? "1" : "0"); } catch (e) {}
+    });
+  })();
+</script>
 
 <dialog class="modal" id="signout-dialog" aria-labelledby="signout-title">
   <div class="modal-box center">
@@ -163,6 +241,85 @@
 </script>
 
 {% endblock %}
+
+{# Back to top: shared by every page, appears only after scrolling a good way down #}
+<button type="button" id="to-top" aria-label="Back to top" title="Back to top">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg>
+</button>
+
+<style>
+  #to-top {
+    position: fixed; z-index: 70;
+    right: calc(20px + env(safe-area-inset-right, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 48px; height: 48px; border: 0; border-radius: 50%;
+    background: var(--accent, #0B3D22); color: #fff; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 18px rgba(11, 61, 34, .25);
+    opacity: 0; visibility: hidden; transform: translateY(16px) scale(.85);
+    --ease: cubic-bezier(.22, 1, .36, 1);     /* soft "ease-out-quint" */
+    transition: opacity .35s var(--ease), transform .45s var(--ease),
+                box-shadow .25s ease, visibility 0s linear .35s;
+    will-change: opacity, transform;
+  }
+  #to-top.show {
+    opacity: 1; visibility: visible; transform: none;
+    transition: opacity .35s var(--ease), transform .45s var(--ease),
+                box-shadow .25s ease, visibility 0s;
+  }
+  #to-top.show:hover { box-shadow: 0 10px 24px rgba(11, 61, 34, .35); transform: translateY(-3px); }
+  #to-top.show:active { transform: translateY(-1px) scale(.95); transition-duration: .1s; }
+  #to-top:focus-visible { outline: 2px solid var(--accent, #0B3D22); outline-offset: 3px; }
+  @media print { #to-top { display: none !important; } }
+</style>
+
+<script>
+  (function () {
+    var btn = document.getElementById("to-top");
+    var ticking = false, anim = null;
+
+    function update() {
+      ticking = false;
+      // Show once the user is more than ~one screen down (and at least 400px)
+      var show = window.scrollY > Math.max(400, window.innerHeight * 0.8);
+      btn.classList.toggle("show", show);   // visibility:hidden also keeps it out of tab order and screen readers
+    }
+    window.addEventListener("scroll", function () {
+      if (!ticking) { ticking = true; requestAnimationFrame(update); }
+    }, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+
+    // Our own eased scroll: smooth on every browser/OS, even where native smooth scrolling is off
+    function easeInOutCubic(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+    function stop() {
+      if (anim) { cancelAnimationFrame(anim); anim = null; }
+      removeEventListener("wheel", stop); removeEventListener("touchstart", stop); removeEventListener("keydown", stop);
+    }
+
+    btn.addEventListener("click", function () {
+      stop();
+      var start = window.scrollY, t0 = null;
+      if (start <= 0) return;
+      // Longer pages get a little more time, capped so it never drags (450–900ms)
+      var duration = Math.min(900, Math.max(450, start * 0.35));
+
+      function step(now) {
+        if (t0 === null) t0 = now;
+        var p = Math.min(1, (now - t0) / duration);
+        window.scrollTo({ top: Math.round(start * (1 - easeInOutCubic(p))), behavior: "instant" });
+        if (p < 1) anim = requestAnimationFrame(step); else stop();
+      }
+      // If the user grabs the wheel / touches / presses a key mid-scroll, hand control back
+      addEventListener("wheel", stop, { passive: true });
+      addEventListener("touchstart", stop, { passive: true });
+      addEventListener("keydown", stop);
+      anim = requestAnimationFrame(step);
+      btn.blur();
+    });
+  })();
+</script>
 
 {% block scripts %}{% endblock %}
 </body>

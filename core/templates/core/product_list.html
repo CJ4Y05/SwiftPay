@@ -64,9 +64,19 @@
   <section class="card col-narrow">
     <h2>Categories</h2>
     {% for c in categories %}
-    <div class="tile">
-      <b>{{ c.name }}</b>
-      <span class="muted">{{ c.n }} product{{ c.n|pluralize }}</span>
+    <div class="tile cat-tile">
+      <div class="cat-text">
+        <b>{{ c.name }}</b>
+        <span class="muted">{{ c.n }} product{{ c.n|pluralize }}</span>
+      </div>
+      {% if can_edit %}
+      <button type="button" class="cat-delete"
+              data-url="{% url 'category_delete' c.pk %}" data-name="{{ c.name }}"
+              aria-label="Delete {{ c.name }}"
+              {% if c.n %}disabled title="Move its products to another category before deleting"{% else %}title="Delete category"{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"></path></svg>
+      </button>
+      {% endif %}
     </div>
     {% empty %}
     <span class="muted">No categories yet. Add one before adding products.</span>
@@ -111,6 +121,52 @@
   dialog.addEventListener("click", function (e) {
     if (e.target === dialog) dialog.close();
   });
+})();
+</script>
+
+<style>
+  .cat-tile { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+  .cat-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .cat-delete {
+    flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%;
+    background: transparent; color: #5F6B64; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s ease, color .15s ease;
+  }
+  .cat-delete:hover:not(:disabled) { background: #F9D6D9; color: #E0242F; }
+  .cat-delete:focus-visible { outline: 2px solid #E0242F; outline-offset: 2px; }
+  .cat-delete:disabled { opacity: .35; cursor: not-allowed; }
+</style>
+
+<dialog class="modal" id="cat-delete-dialog" aria-labelledby="cat-delete-title">
+  <form method="post" class="modal-box center" id="cat-delete-form">
+    {% csrf_token %}
+    <div class="modal-icon" aria-hidden="true">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"></path></svg>
+    </div>
+    <h2 id="cat-delete-title">Delete category?</h2>
+    <p>“<span id="cat-delete-name"></span>” will be removed.<br>This can’t be undone.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="cat-delete-cancel">Cancel</button>
+      <button type="submit" class="btn btn-danger">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  var dialog = document.getElementById("cat-delete-dialog");
+  var form = document.getElementById("cat-delete-form");
+  var nameEl = document.getElementById("cat-delete-name");
+  document.querySelectorAll(".cat-delete").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      form.action = btn.dataset.url;
+      nameEl.textContent = btn.dataset.name;
+      dialog.showModal();
+    });
+  });
+  document.getElementById("cat-delete-cancel").addEventListener("click", function () { dialog.close(); });
+  dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
 })();
 </script>
 {% endif %}

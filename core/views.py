@@ -429,6 +429,25 @@ def category_add(request):
         messages.error(request, " ".join(form.errors["name"]))
     return redirect("product_list")
 
+
+@login_required
+@role_required(*MANAGE_ROLES)
+@require_POST
+def category_delete(request, pk):
+    category = get_object_or_404(Category, pk=pk)
+    count = category.products.count()
+    if count:
+        # Products point at their category with PROTECT, so a used category can't go.
+        messages.error(
+            request,
+            f"“{category.name}” still has {count} product{'s' if count != 1 else ''}. "
+            "Move them to another category first.",
+        )
+    else:
+        category.delete()
+        messages.success(request, f"Category “{category.name}” deleted.")
+    return redirect("product_list")
+
 # ---------- Stock In ----------
 
 @login_required
