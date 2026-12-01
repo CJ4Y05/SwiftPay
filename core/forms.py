@@ -1,3 +1,4 @@
+from django.utils import timezone
 from django import forms
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
@@ -8,7 +9,7 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
-from .models import Category, Product, StoreSettings, User
+from .models import Category, ConsultationRequest, Product, StoreSettings, User
 from .models import Category, Product, User
 
 
@@ -183,3 +184,35 @@ class StoreSettingsForm(StyledModelForm):
             "tin": "TIN (tax ID, optional)",
             "receipt_footer": "Message at the bottom of receipts",
         }
+
+class ConsultationForm(StyledModelForm):
+    """Public 'Book a consultation' form."""
+
+    class Meta:
+        model = ConsultationRequest
+        fields = ["full_name", "email", "business_name", "phone", "preferred_date", "message"]
+        labels = {
+            "full_name": "Full name",
+            "email": "Email",
+            "business_name": "Business name (optional)",
+            "phone": "Phone (optional)",
+            "preferred_date": "Preferred demo date (optional)",
+            "message": "What would you like to see? (optional)",
+        }
+        widgets = {
+            "preferred_date": forms.DateInput(attrs={"type": "date"}),
+            "message": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["full_name"].widget.attrs.update(autocomplete="name", autofocus=True)
+        self.fields["email"].widget.attrs["autocomplete"] = "email"
+        self.fields["phone"].widget.attrs["autocomplete"] = "tel"
+        self.fields["preferred_date"].widget.attrs["min"] = timezone.localdate().isoformat()
+
+    def clean_preferred_date(self):
+        day = self.cleaned_data.get("preferred_date")
+        if day and day < timezone.localdate():
+            raise ValidationError("Please pick today or a later date.")
+        return day

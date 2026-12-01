@@ -20,9 +20,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .audit import client_ip, log
-from .forms import CategoryForm, PinForm, ProductForm, StockForm
+from .forms import CategoryForm, ConsultationForm, PinForm, ProductForm, StockForm
 from .models import (
     AuditLog,
+    ConsultationRequest,
     Category,
     Payment,
     Product,
@@ -930,6 +931,35 @@ def landing(request):
         request,
         "core/landing.html",
         {"store": StoreSettings.objects.filter(pk=1).first()},
+    )
+
+def privacy(request):
+    """Public privacy policy, linked from the landing page and forms."""
+    return render(request, "core/privacy.html")
+
+
+CONSULT_MAX_PER_HOUR = 5   # bookings one visitor can send in an hour
+
+
+def book_consultation(request):
+    """Public form for visitors without an account to book a demo."""
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+
+    form = ConsultationForm(request.POST or None)
+    if request.method == "POST":
+        key = f"consult-count:{client_ip(request) or 'unknown'}"
+        if cache.get(key, 0) >= CONSULT_MAX_PER_HOUR:
+            form.add_error(None, "You've sent several requests already. Please try again later or email us.")
+        elif form.is_valid():
+            form.save()
+            cache.set(key, cache.get(key, 0) + 1, 60 * 60)
+            return redirect(f"{reverse('book_consultation')}?sent=1")
+
+    return render(
+        request,
+        "core/book_consultation.html",
+        {"form": form, "sent": request.GET.get("sent") == "1"},
     )
 
 # ---------- Sign-in lock ----------

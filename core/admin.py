@@ -4,7 +4,7 @@ from .models import AuditLog, Category, Payment, Product, Sale, SaleItem, StockM
 from .models import Category, Product, StockMovement, User
 
 from .models import (
-    AuditLog, Category, Payment, Product, Sale, SaleItem, StockMovement, User, VoidRefund,
+    AuditLog, Category, ConsultationRequest, Payment, Product, Sale, SaleItem, StockMovement, User, VoidRefund,
 )
 
 
@@ -62,3 +62,11 @@ class VoidRefundAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+@admin.register(ConsultationRequest)
+class ConsultationRequestAdmin(admin.ModelAdmin):
+    list_display = ("full_name", "email", "business_name", "preferred_date", "created_at", "contacted")
+    list_filter = ("contacted", "created_at")
+    list_editable = ("contacted",)
+    search_fields = ("full_name", "email", "business_name")
+    readonly_fields = ("created_at",)

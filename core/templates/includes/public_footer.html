@@ -1,0 +1,17 @@
+{% load static %}
+<footer class="lp-footer">
+  <div class="lp-wrap">
+    <div class="lp-footer-inner">
+      <img src="{% static 'img/swiftpay-logo-on-dark.svg' %}" alt="SwiftPay">
+      <nav class="lp-footer-links" aria-label="Footer">
+        <a href="{% url 'privacy' %}">Privacy Policy</a>
+        <a href="{% url 'book_consultation' %}">Book a consultation</a>
+        <a href="{% url 'login' %}">Login</a>
+      </nav>
+    </div>
+    <div class="lp-footer-bottom">
+      <span>© {% now "Y" %} SwiftPay. All rights reserved.</span>
+      <span>Made by <b>CF Solutions</b></span>
+    </div>
+  </div>
+</footer>

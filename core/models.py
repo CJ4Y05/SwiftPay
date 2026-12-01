@@ -277,3 +277,23 @@ class StoreSettings(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+class ConsultationRequest(models.Model):
+    """A visitor without an account asking CF Solutions for a demo or consultation."""
+
+    full_name = models.CharField(max_length=120)
+    email = models.EmailField()
+    business_name = models.CharField(max_length=120, blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    preferred_date = models.DateField(null=True, blank=True)
+    message = models.TextField(
+        "What would you like to see?", max_length=1000, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    contacted = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.full_name} <{self.email}>"

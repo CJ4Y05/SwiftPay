@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Book a consultation · SwiftPay{% endblock %}
+
+{% block layout %}
+<link rel="stylesheet" href="{% static 'css/public.css' %}">
+
+<div class="login">
+  <div class="login-brand">
+    <a href="{% url 'landing' %}" class="login-home" aria-label="SwiftPay home">
+      <img src="{% static 'img/swiftpay-logo-on-dark.svg' %}" alt="SwiftPay" class="login-wordmark">
+    </a>
+    <div class="login-brand-text">
+      <span class="tagline">See SwiftPay running on your own products, and tell us what your store needs.</span>
+      <span class="features">Free demo · Custom features by CF Solutions</span>
+    </div>
+  </div>
+
+  <div class="login-panel">
+    {% if sent %}
+    <div class="card login-card consult-done" role="status">
+      <div class="consult-check" aria-hidden="true">
+        <svg class="icon" width="30" height="30" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+      </div>
+      <h2>Request received</h2>
+      <p class="muted">Thanks! The CF Solutions team will email you soon to set up your SwiftPay demo.</p>
+      <a class="btn" href="{% url 'landing' %}">Back to home</a>
+    </div>
+    {% else %}
+    <form class="card login-card consult-card" method="post" novalidate>
+      {% csrf_token %}
+      <h2>Book a consultation</h2>
+      <span class="muted">No account yet? Leave your details and we'll arrange a demo.</span>
+
+      {% for err in form.non_field_errors %}<div class="form-error">{{ err }}</div>{% endfor %}
+
+      {% for field in form %}
+        <label class="lbl">{{ field.label }}
+          {{ field }}
+          {% for err in field.errors %}<span class="field-error">{{ err }}</span>{% endfor %}
+        </label>
+      {% endfor %}
+
+      <button type="submit" class="btn">Book a demo</button>
+      <span class="consult-note">By sending this you agree to our <a href="{% url 'privacy' %}">Privacy Policy</a>.</span>
+
+      <div class="consult-links">
+        <a class="login-back" href="{% url 'landing' %}">← Back to home</a>
+        <a class="login-back" href="{% url 'login' %}">Have an account? Sign in</a>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

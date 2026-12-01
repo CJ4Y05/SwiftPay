@@ -246,3 +246,84 @@ html { scroll-behavior: smooth; }
 }
 .lock-box strong { display: block; font-size: 14px; color: #4A3A00; }
 .lock-box span { font-size: 13px; color: #6B5300; }
+
+/* ---------- Nav: Book a demo + Login ---------- */
+.lp-actions { display: flex; align-items: center; gap: 10px; }
+
+/* ---------- CF Solutions band ---------- */
+.lp-team { background: #F7F9F8; border-top: 1px solid var(--line); }
+.lp-team-inner { display: grid; grid-template-columns: 1.2fr 1fr; gap: 48px; align-items: center; }
+.lp-team .lp-sub { margin-bottom: 24px; }
+.lp-team .btn { padding: 14px 28px; border-radius: 999px; min-height: 50px; font-size: 15px; }
+.lp-team-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.lp-team-list li {
+  display: flex; align-items: center; gap: 12px;
+  background: #fff; border: 1px solid var(--line); border-radius: 18px;
+  padding: 16px 20px; font-size: 15px; font-weight: 700; color: var(--accent);
+}
+.lp-team-list .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+
+/* ---------- Footer ---------- */
+.lp-footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+.lp-footer-links a { color: #fff; font-weight: 600; }
+.lp-footer-links a:hover { text-decoration: underline; }
+.lp-footer-bottom {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, .15);
+}
+.lp-footer-bottom b { color: #fff; }
+
+/* ---------- Privacy policy ---------- */
+.lp-legal { max-width: 760px; }
+.lp-legal h1 { margin-bottom: 4px; }
+.lp-updated { margin: 0 0 28px; color: var(--muted); font-size: 14px; }
+.lp-legal h2 { margin: 32px 0 10px; font-size: 20px; color: var(--accent); }
+.lp-legal p, .lp-legal li { font-size: 16px; line-height: 1.7; color: var(--text); }
+.lp-legal ul { padding-left: 22px; margin: 0; display: grid; gap: 8px; }
+.lp-legal a { color: var(--accent); font-weight: 600; text-decoration: underline; }
+.lp-legal .lp-legal-back { display: inline-block; margin-top: 24px; text-decoration: none; }
+
+/* ---------- Login: book a consultation ---------- */
+.login-consult {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted);
+}
+.login-consult .btn { padding: 10px 16px; min-height: 40px; text-align: center; }
+
+/* ---------- Book a consultation page ---------- */
+.consult-card { max-width: 440px; }
+.consult-card textarea.inp { resize: vertical; min-height: 88px; }
+.field-error { color: var(--red); font-size: 12px; font-weight: 600; }
+.consult-note { font-size: 12px; color: var(--muted); text-align: center; }
+.consult-note a { color: var(--accent); font-weight: 600; text-decoration: underline; }
+.consult-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.consult-done { align-items: center; text-align: center; }
+.consult-done p { margin: 0; font-size: 14px; }
+.consult-check {
+  width: 60px; height: 60px; border-radius: 50%;
+  background: #E8F6EC; color: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .lp-team-inner { grid-template-columns: 1fr; gap: 28px; }
+}
+@media (max-width: 520px) {
+  .lp-actions .lp-login { padding: 10px 16px; }
+}
+
+/* ---------- System overview screenshot ---------- */
+.lp-shot {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #E7E3E2;
+  box-shadow: 0 30px 70px rgba(11, 61, 34, .16);
+}
+.lp-shot-bar { display: flex; gap: 7px; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+.lp-shot-bar i { width: 11px; height: 11px; border-radius: 50%; background: #D6DDD9; }
+.lp-shot img { display: block; width: 100%; height: auto; }
+@media (max-width: 520px) {
+  .lp-shot { border-radius: 14px; }
+}

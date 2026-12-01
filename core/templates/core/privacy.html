@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Privacy Policy · SwiftPay{% endblock %}
+
+{% block layout %}
+<link rel="stylesheet" href="{% static 'css/public.css' %}">
+<div class="lp">
+
+  <header class="lp-nav">
+    <div class="lp-wrap lp-nav-inner">
+      <a class="lp-logo" href="{% url 'landing' %}" aria-label="SwiftPay home">
+        <img src="{% static 'img/swiftpay-logo-on-light.svg' %}" alt="SwiftPay">
+      </a>
+      <div class="lp-actions">
+        <a class="btn light lp-login" href="{% url 'book_consultation' %}">Book a demo</a>
+        <a class="btn lp-login" href="{% url 'login' %}">Login</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="lp-section">
+    <article class="lp-wrap lp-legal">
+      <span class="lp-kicker">Legal</span>
+      <h1 class="lp-h2">Privacy Policy</h1>
+      <p class="lp-updated">Last updated: December 1, 2026</p>
+
+      <p>SwiftPay is a point-of-sale system made by CF Solutions. This policy explains what information SwiftPay collects, why, and how it is protected. We handle personal data in line with the Data Privacy Act of 2012 (Republic Act No. 10173).</p>
+
+      <h2>Information we collect</h2>
+      <ul>
+        <li><b>Consultation requests.</b> When you book a demo we keep your name, email, and anything else you choose to give us (business name, phone, preferred date, and your message).</li>
+        <li><b>Staff accounts.</b> Usernames, names, roles, and securely hashed passwords and approval PINs. We never store passwords in plain text.</li>
+        <li><b>Sales records.</b> Items sold, amounts, payment method, and the cashier who made the sale. SwiftPay does not store customers' card numbers.</li>
+        <li><b>Audit log.</b> Sign-ins, failed sign-ins, and important actions, with the time and the device's IP address, so the store can see who did what.</li>
+      </ul>
+
+      <h2>How we use it</h2>
+      <ul>
+        <li>To contact you about the demo or consultation you asked for.</li>
+        <li>To run the store's checkout, inventory, receipts, and reports.</li>
+        <li>To keep accounts safe, for example by briefly locking sign-in after repeated wrong passwords.</li>
+      </ul>
+      <p>We do not sell your information or use it for advertising.</p>
+
+      <h2>Cookies</h2>
+      <p>SwiftPay uses only the cookies it needs to work: one that keeps you signed in and one that protects forms from forged submissions. There are no tracking or advertising cookies.</p>
+
+      <h2>Who can see it</h2>
+      <p>Inside a store, each role sees only what its job needs. Consultation requests are seen only by the CF Solutions team. We share information with others only when the law requires it.</p>
+
+      <h2>How long we keep it</h2>
+      <p>Consultation requests are kept until the request is handled and then for as long as we need to follow up. Sales records and the audit log are kept as long as the store needs them for its books and for tax rules.</p>
+
+      <h2>Your rights</h2>
+      <p>You can ask to see, correct, or delete the personal information we hold about you, or object to how it is used. Email us and we will reply as soon as we can.</p>
+
+      <h2>Contact</h2>
+      <p>Questions about this policy? Email <a href="mailto:swiftpaybusinesscorp@gmail.com">swiftpaybusinesscorp@gmail.com</a>.</p>
+
+      <p><a class="login-back lp-legal-back" href="{% url 'landing' %}">← Back to home</a></p>
+    </article>
+  </main>
+
+  {% include "includes/public_footer.html" %}
+</div>
+{% endblock %}

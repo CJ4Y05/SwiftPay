@@ -283,19 +283,8 @@ button { font-family: inherit; cursor: pointer; }
 .user-text span { font-size: 12px; color: var(--muted); }
 
 /* ---------- Small screens ---------- */
+/* The sidebar becomes a slide-in drawer on phones/tablets: see the layout <style> in base.html */
 @media (max-width: 900px) {
-  .sidebar {
-    flex: none;
-    width: 100%;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 10px;
-    gap: 10px;
-  }
-  .brand { flex: none; }
-  .nav { flex-direction: row; gap: 4px; }
-  .nav-group { display: none; }
-  .nav a { white-space: nowrap; }
   .offline { display: none; }
 }
 
